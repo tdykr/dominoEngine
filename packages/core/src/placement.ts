@@ -10,6 +10,8 @@ export type Domino = {
   z: number;
   elevation: number;
   yaw: number;
+  pathYaw: number;
+  pathProgress: number;
   style: DominoStyle;
   color: string;
 };
@@ -20,6 +22,7 @@ export type TrackLayout = {
   spacing: number;
   warnings: string[];
 };
+type LayoutSettings = Pick<Project, "tracks" | "budget" | "domino" | "seed">;
 
 export const sceneBodyLimit = 20000;
 
@@ -50,7 +53,7 @@ function countBetween(length: number, spacing: number) {
   return Math.floor(length / spacing + 1e-8) + 1;
 }
 
-function createDomino(track: Track, project: Project, index: number, count: number,
+function createDomino(track: Track, project: LayoutSettings, index: number, count: number,
   x: number, z: number, orientation: number, elevation: number) {
   const manual = track.mode === "manual" ? track.manual[index] : undefined;
   const style = { ...project.domino, ...track.style, ...manual?.style };
@@ -60,8 +63,8 @@ function createDomino(track: Track, project: Project, index: number, count: numb
   style.thickness = Math.min(0.5, style.thickness * scale);
   return {
     id: manual?.id ?? track.id + "_" + index, trackId: track.id,
-    x, z, elevation, yaw: orientation + style.yaw, style,
-    color: style.color ?? paletteColor(track.palette, index, count, seedHash(project.seed, track.name)),
+    x, z, elevation, yaw: orientation + style.yaw, pathYaw: orientation, pathProgress: index / Math.max(1, count - 1), style,
+    color: style.color ?? paletteColor(track.palette, index, count, seedHash(project.seed, track.name), x, z, project.tracks.indexOf(track), project.tracks.length),
   } satisfies Domino;
 }
 
@@ -114,7 +117,7 @@ export function overlappingDominoes(dominoes: readonly Domino[]) {
   return overlaps;
 }
 
-export function layoutProject(project: Project, validate = true) {
+export function layoutProject(project: LayoutSettings, validate = true) {
   const enabled = project.tracks.filter(track => track.enabled);
   const paths = new Map(project.tracks.map(track => [track.id, measurePath(flattenPath(track.anchors))]));
   const auto = enabled.filter(track => track.mode !== "manual");

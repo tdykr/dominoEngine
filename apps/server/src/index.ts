@@ -6,7 +6,7 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { layoutProject } from "../../../packages/core/src/placement";
 import { projectSchema } from "../../../packages/shared-types/src/project";
-import { cancelExport, getExport, output, startExport, videoPath, videos } from "./render";
+import { cancelExport, getExport, output, queueExports, startExport, videoPath, videos } from "./render";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const dist = resolve(root, "dist");
@@ -65,6 +65,19 @@ async function stream(response: ServerResponse, request: IncomingMessage, path: 
   file.pipe(response);
 }
 
+function exportProject(input: unknown) {
+  const parsed = projectSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(issue.path.join(".") + " — " + issue.message);
+  }
+  const project = parsed.data;
+  const layout = layoutProject(project, false);
+  if (!layout.dominoes.length || layout.invalid.length) throw new Error(layout.invalid[0] ?? "Add dominoes before exporting.");
+  if (project.simulation.trigger === "manual") throw new Error("Select a first-domino, all-tracks, or delayed trigger for offline export.");
+  return project;
+}
+
 async function api(request: IncomingMessage, response: ServerResponse, url: URL) {
   const method = request.method;
   const path = url.pathname;
@@ -79,20 +92,26 @@ async function api(request: IncomingMessage, response: ServerResponse, url: URL)
     return json(response, 200, { path: output });
   }
   if (path === "/api/exports" && method === "POST") {
-    let input: unknown;
-    try { input = await body(request); }
-    catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Invalid JSON." }); }
-    const parsed = projectSchema.safeParse(input);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      return json(response, 400, { error: issue.path.join(".") + " — " + issue.message });
+    try {
+      const project = exportProject(await body(request));
+      const job = startExport(project, origin);
+      return job ? json(response, 202, job) : json(response, 409, { error: "An export is already running." });
     }
-    const project = parsed.data;
-    const layout = layoutProject(project, false);
-    if (!layout.dominoes.length || layout.invalid.length) return json(response, 400, { error: layout.invalid[0] ?? "Add dominoes before exporting." });
-    if (project.simulation.trigger === "manual") return json(response, 400, { error: "Select a first-domino, all-tracks, or delayed trigger for offline export." });
-    const job = startExport(project, origin);
-    return job ? json(response, 202, job) : json(response, 409, { error: "An export is already running." });
+    catch (error) { return json(response, 400, { error: error instanceof Error ? error.message : "Invalid JSON." }); }
+  }
+  if (path === "/api/exports/batch" && method === "POST") {
+    try {
+      const input = await body(request);
+      if (!Array.isArray(input) || input.length < 1 || input.length > 6) throw new Error("Choose one to six project files.");
+      const projects = input.map((entry, index) => {
+        try { return exportProject(entry); }
+        catch (error) { throw new Error("Project " + (index + 1) + " — " + (error instanceof Error ? error.message : String(error))); }
+      });
+      const batch = queueExports(projects, origin);
+      return batch ? json(response, 202, batch) : json(response, 409, { error: "The export queue is full." });
+    } catch (error) {
+      return json(response, 400, { error: error instanceof Error ? error.message : "Invalid batch." });
+    }
   }
   const jobId = path.match(/^\/api\/exports\/([a-f0-9-]{36})$/i)?.[1];
   if (jobId) {

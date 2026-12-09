@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { mediaTool } from "../../apps/server/src/ffmpeg";
 import { createTrack, newProject } from "../../packages/core/src/projects";
+import type { JobState } from "../../apps/server/src/render";
 
 test("changes the Rainbow Spiral layers and restores them from a saved project", async ({ page }) => {
   await page.goto("/");
@@ -43,12 +44,23 @@ test("zooms the map around the pointer and supports buttons and keyboard", async
   const box = await canvas.boundingBox();
   if (!box) throw new Error("Map bounds are unavailable.");
   const u = 0.71, v = 0.36;
+  // Use the wheel event's integer coordinates for the world-point assertion.
+  await canvas.evaluate(element => {
+    element.addEventListener("wheel", event => {
+      if (!(event instanceof WheelEvent)) return;
+      const rect = element.getBoundingClientRect();
+      element.setAttribute("data-wheel-point", JSON.stringify([
+        (event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height,
+      ]));
+    }, { once: true });
+  });
   await page.mouse.move(box.x + box.width * u, box.y + box.height * v);
   await page.mouse.wheel(0, -240);
   await expect.poll(async () => (await readView())[2]).toBeLessThan(width);
   const [nextX, nextZ, nextWidth, nextHeight] = await readView();
-  expect(nextX + nextWidth * u).toBeCloseTo(x + width * u, 2);
-  expect(nextZ + nextHeight * v).toBeCloseTo(z + height * v, 2);
+  const [wheelX, wheelZ] = JSON.parse((await canvas.getAttribute("data-wheel-point")) ?? "[]") as number[];
+  expect(nextX + nextWidth * wheelX).toBeCloseTo(x + width * wheelX, 4);
+  expect(nextZ + nextHeight * wheelZ).toBeCloseTo(z + height * wheelZ, 4);
   const cancelled = await canvas.evaluate(element => !element.dispatchEvent(new WheelEvent("wheel", {
     ctrlKey: true, deltaY: -35, cancelable: true, bubbles: true,
   })));
@@ -127,7 +139,7 @@ test("draws, edits, simulates, and restores an exact-count track", async ({ page
 test("renders an audible vertical H.264 and AAC MP4 through the UI", async ({ page, request }, testInfo) => {
   const project = newProject("Known-good MP4 test");
   project.tracks = [createTrack([{ x: -0.2, z: -0.28 }, { x: 0.18, z: 0.15 }], "Physics fixture", { mode: "count", count: 24 })];
-  project.export = { ...project.export, mode: "manual", duration: 1.5, hold: 0.1, preset: "ultrafast" };
+  project.export = { ...project.export, fps: 30, mode: "manual", duration: 1.5, hold: 0.1, preset: "ultrafast" };
   project.look.quality = "low";
   await page.goto("/");
   await page.locator("input[type=file]").setInputFiles({ name: "test.domino.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
@@ -135,6 +147,13 @@ test("renders an audible vertical H.264 and AAC MP4 through the UI", async ({ pa
   await page.getByRole("button", { name: "Export Video" }).click();
   await page.getByRole("button", { name: "Render MP4" }).click();
   await expect(page.getByTestId("export-status")).toContainText("Export complete", { timeout: 200000 });
+  const player = page.locator("video");
+  await player.evaluate(async element => {
+    const video = element as HTMLVideoElement;
+    video.muted = true;
+    await video.play();
+  });
+  await expect.poll(() => player.evaluate(element => (element as HTMLVideoElement).currentTime)).toBeGreaterThan(0);
   const download = page.getByRole("link", { name: "Download MP4" });
   const href = await download.getAttribute("href");
   const result = await request.get(href ?? "");
@@ -157,4 +176,153 @@ test("renders an audible vertical H.264 and AAC MP4 through the UI", async ({ pa
   expect(Number(details.format.duration)).toBeCloseTo(1.6, 1);
   const { stderr } = await execute(mediaTool("ffmpeg"), ["-hide_banner", "-i", file, "-vn", "-af", "volumedetect", "-f", "null", "-"]);
   expect(Number(stderr.match(/max_volume: (-?[\d.]+)/)?.[1])).toBeGreaterThan(-50);
+});
+
+test("preserves a production shot independently of editor orbit and scene styling", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open production camera preview" }).click();
+  const picture = page.getByTestId("production-picture");
+  await expect(picture.locator("canvas")).toBeVisible();
+  const portrait = await picture.boundingBox();
+  if (!portrait) throw new Error("The production frame did not lay out.");
+  expect(portrait.width / portrait.height).toBeCloseTo(9 / 16, 2);
+  const beforeOrbit = await picture.screenshot();
+  await page.getByRole("button", { name: "Editor view", exact: true }).click();
+  await page.getByLabel("3D view angle").selectOption("side");
+  await page.getByRole("button", { name: "Open production camera preview" }).click();
+  expect((await picture.screenshot()).equals(beforeOrbit)).toBe(true);
+  await page.getByLabel("Safe-area guides").selectOption("tiktok");
+  await expect(page.getByTestId("production-safe-area")).toBeVisible();
+  for (const [aspect, ratio] of [["16:9", 16 / 9], ["1:1", 1], ["4:5", 4 / 5]] as const) {
+    await page.getByLabel("Preview aspect").selectOption(aspect);
+    const frame = await picture.boundingBox();
+    expect(frame && frame.width / frame.height).toBeCloseTo(ratio, 2);
+  }
+  await page.getByRole("button", { name: "Step forward" }).click();
+  const time = await page.getByTestId("simulation-time").textContent();
+  expect(time).not.toBe("0.00 s");
+  await page.getByRole("button", { name: "Environment", exact: true }).click();
+  await page.getByLabel("Environment preset").selectOption("wood");
+  await expect(page.getByTestId("simulation-time")).toHaveText(time ?? "");
+  await page.getByRole("button", { name: "Camera", exact: true }).click();
+  await page.getByLabel("Camera mode").selectOption("ground-follow");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Project saved locally.", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Camera", exact: true }).click();
+  await expect(page.getByLabel("Camera mode")).toHaveValue("ground-follow");
+  await page.getByRole("button", { name: "Environment", exact: true }).click();
+  await expect(page.getByLabel("Environment preset")).toHaveValue("wood");
+});
+
+test("matches the offline renderer in a portrait production preview", async ({ page }, testInfo) => {
+  const project = newProject("Portrait framing test");
+  project.tracks = [createTrack([{ x: 0, z: 0 }, { x: 0, z: 0.575 }], "Line", { mode: "count", count: 24 })];
+  project.camera.mode = "top";
+  project.look.environment = "wood";
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles({ name: "portrait.domino.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
+  await expect(page.getByLabel("Project name")).toHaveValue(project.name);
+  await page.getByRole("button", { name: "Open production camera preview" }).click();
+  await page.addStyleTag({ content: `[data-testid="production-picture"] {
+    position: fixed; top: 0; left: 0; width: 270px; height: 480px;
+    border-radius: 0; outline: 0; z-index: 10;
+  }` });
+  const canvas = page.getByTestId("production-picture").locator("canvas");
+  await expect(canvas).toHaveAttribute("width", "270");
+  await expect(canvas).toHaveAttribute("height", "480");
+
+  const offline = await page.context().newPage();
+  try {
+    await offline.setViewportSize({ width: 270, height: 480 });
+    await offline.goto("/?render=1");
+    await offline.waitForFunction(() => !!window.dominoBoot);
+    await offline.evaluate(config => window.dominoBoot?.(config), project);
+    const preview = await canvas.screenshot();
+    const exported = await offline.locator("canvas").screenshot();
+    const comparison = await page.evaluate(async ([previewUrl, exportUrl]) => {
+      const readPixels = async (url: string) => {
+        const image = await createImageBitmap(await (await fetch(url)).blob());
+        const scratch = new OffscreenCanvas(image.width, image.height);
+        const context = scratch.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, scratch.width, scratch.height);
+      };
+      const [live, offline] = await Promise.all([readPixels(previewUrl), readPixels(exportUrl)]);
+      if (live.width !== offline.width || live.height !== offline.height) return { dimensions: false, meanDifference: Infinity };
+      let sum = 0;
+      for (let i = 0; i < live.data.length; i += 4) {
+        for (let channel = 0; channel < 3; channel++) sum += Math.abs(live.data[i + channel] - offline.data[i + channel]);
+      }
+      return { dimensions: true, meanDifference: sum / (live.width * live.height * 3) };
+    }, [preview, exported].map(png => "data:image/png;base64," + png.toString("base64")));
+    if (!comparison.dimensions || comparison.meanDifference >= 0.5) {
+      await testInfo.attach("production preview", { body: preview, contentType: "image/png" });
+      await testInfo.attach("offline frame", { body: exported, contentType: "image/png" });
+    }
+    expect(comparison.dimensions).toBe(true);
+    expect(comparison.meanDifference).toBeLessThan(0.5);
+  } finally { await offline.close(); }
+});
+
+test("previews a directed shot timeline with production-only guides and effects", async ({ page }) => {
+  const project = newProject("Directed camera test");
+  project.tracks = [createTrack([{ x: 0, z: 0 }, { x: 0, z: 0.575 }], "Line", { mode: "count", count: 24 })];
+  project.export = { ...project.export, mode: "manual", duration: 1.8, hold: 0.2, resolution: 720 };
+  project.director.enabled = true;
+  project.director.slowFinal = true;
+  project.camera.guides = "reels";
+  project.camera.depthOfField = 0.25;
+  project.look.studio = { ambientOcclusion: true, bloom: 0.14 };
+  project.content.hook = "Directed dominoes";
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles({ name: "director.domino.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
+  await expect(page.getByLabel("Project name")).toHaveValue(project.name);
+  await page.getByRole("button", { name: "Open production camera preview" }).click();
+  await expect(page.getByTestId("production-safe-area")).toBeVisible();
+  const timeline = page.getByLabel("Camera timeline");
+  await expect(timeline.getByRole("button", { name: /First trigger/ })).toBeVisible();
+  await timeline.getByRole("button", { name: /Chain follow/ }).click();
+  await expect(page.getByTestId("simulation-time")).not.toHaveText("0.00 s");
+  await timeline.getByRole("button", { name: /Establishing shot/ }).click();
+  await expect(page.getByTestId("simulation-time")).toHaveText("0.00 s");
+  expect(errors).toEqual([]);
+
+  const offline = await page.context().newPage();
+  try {
+    await offline.setViewportSize({ width: 720, height: 1280 });
+    await offline.goto("/?render=1");
+    await offline.waitForFunction(() => !!window.dominoBoot);
+    const jpeg = await offline.evaluate(async config => {
+      await window.dominoBoot?.(config);
+      await window.dominoRender?.prepare();
+      window.dominoRender?.frame(0.6);
+      return document.querySelector("canvas")?.toDataURL("image/jpeg").length;
+    }, project);
+    expect(jpeg).toBeGreaterThan(15_000);
+    await expect(offline.getByTestId("production-safe-area")).toHaveCount(0);
+  } finally { await offline.close(); }
+});
+
+test("queues two renders and cancels a waiting job without interrupting the active clip", async ({ request }) => {
+  const project = newProject("Batch render test");
+  project.tracks = [createTrack([{ x: 0, z: 0 }, { x: 0, z: 0.275 }], "Line", { mode: "count", count: 12 })];
+  project.look.quality = "low";
+  project.export = { ...project.export, resolution: 720, fps: 24, mode: "manual", duration: 0.35, hold: 0, preset: "ultrafast" };
+  const response = await request.post("/api/exports/batch", { data: [project, { ...project, name: "Waiting clip" }] });
+  expect(response.status()).toBe(202);
+  const [active, waiting] = await response.json() as JobState[];
+  expect(waiting.stage).toBe("queued");
+  const cancel = await request.delete("/api/exports/" + waiting.id);
+  expect(cancel.ok()).toBe(true);
+  await expect.poll(async () => {
+    const status = await request.get("/api/exports/" + waiting.id);
+    return (await status.json() as JobState).stage;
+  }).toBe("cancelled");
+  await expect.poll(async () => {
+    const status = await request.get("/api/exports/" + active.id);
+    return (await status.json() as JobState).stage;
+  }, { timeout: 70000 }).toBe("complete");
 });

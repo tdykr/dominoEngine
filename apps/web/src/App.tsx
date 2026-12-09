@@ -103,7 +103,8 @@ export function App() {
   const [deleteCandidate, setDeleteCandidate] = useState<Project>();
   const [side, setSide] = useState({ left: 208, right: 282, leftHidden: false, rightHidden: false, split: 48 });
   const [manualSave, setManualSave] = useState(false);
-  const layout = useMemo(() => layoutProject(project), [project]);
+  const { tracks, budget, domino, seed } = project;
+  const layout = useMemo(() => layoutProject({ tracks, budget, domino, seed }), [tracks, budget, domino, seed]);
 
   const handleError = useCallback((error: unknown) => setNotice(error instanceof Error ? error.message : String(error)), []);
   const dismiss = useCallback(() => { setDialog(null); setDeleteCandidate(undefined); }, []);
@@ -147,7 +148,7 @@ export function App() {
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || dialog) return;
+      if (!loaded || event.defaultPrevented || dialog) return;
       const key = event.key.toLowerCase();
       const primary = event.ctrlKey || event.metaKey;
       if (primary && key === "s") { event.preventDefault(); void save(); return; }
@@ -163,7 +164,7 @@ export function App() {
     };
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
-  }, [dialog, save]);
+  }, [loaded, dialog, save]);
 
   async function showProjects() {
     try {
@@ -206,6 +207,10 @@ export function App() {
     "--left-width": (side.leftHidden ? 0 : side.left) + "px", "--right-width": (side.rightHidden ? 0 : side.right) + "px",
     "--editor-width": side.split + "%",
   } as CSSProperties;
+  if (!loaded) return <main className="studio-shell" aria-busy="true">
+    <p className="viewport-error" role="status">Opening Domino Studio…</p>
+  </main>;
+
   return <main className="studio-shell" style={sizing}>
     <header className="toolbar">
       <div className="brand"><span className="brand-mark"><Dice5 size={24} strokeWidth={2.1} /></span><span>Domino<span> Studio</span></span></div>

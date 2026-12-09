@@ -8,11 +8,13 @@ import { trackSchema, type DominoStyle, type Project, type Track } from "../../.
 import { Button, NumberField, SelectField, TextField, Toggle } from "../components/ui";
 import { useStudio } from "../state";
 import { ImpactAudio } from "./audio";
+import { CameraStudio, EnvironmentStudio } from "./ProductionInspector";
 
-type InspectTab = "track" | "scene" | "camera" | "audio";
-const tabs: [InspectTab, string][] = [["track", "Selection"], ["scene", "Scene"], ["camera", "Camera"], ["audio", "Audio"]];
-const patterns = [["single", "Single color"], ["rainbow", "Rainbow"], ["gradient", "Custom gradient"], ["alternating", "Alternating"], ["seeded", "Seeded random"], ["neon", "Neon"], ["pastel", "Pastel"]] as const;
-const materials = [["plastic", "Plastic"], ["wood", "Wood"], ["ceramic", "Ceramic"], ["metal", "Metal"], ["glass", "Glass-like"], ["neon", "Neon"], ["matte", "Matte"], ["glossy", "Glossy"]] as const;
+type InspectTab = "track" | "scene" | "camera" | "environment" | "audio";
+const tabs: [InspectTab, string][] = [["track", "Selection"], ["scene", "Scene"], ["camera", "Camera"], ["environment", "Environment"], ["audio", "Audio"]];
+const patterns = [["single", "Solid color"], ["rainbow", "Rainbow gradient"], ["gradient", "Custom gradient"], ["alternating", "Alternating"], ["seeded", "Seeded random"],
+  ["neon", "Neon gradient"], ["pastel", "Pastel rainbow"], ["warm", "Warm gradient"], ["cool", "Cool gradient"], ["race", "Red vs. blue"]] as const;
+const materials = [["plastic", "Smooth plastic"], ["wood", "Natural wood"], ["ceramic", "Ceramic"], ["metal", "Metal"], ["glass", "Glass-like"], ["neon", "Neon"], ["matte", "Matte plastic"], ["glossy", "Polished plastic"]] as const;
 const impacts = [["plastic", "Plastic"], ["wood", "Wood"], ["ceramic", "Ceramic"], ["metal", "Metal"], ["glass", "Glass-like"]] as const;
 const appearanceKeys = ["height", "width", "thickness", "density", "friction", "restitution", "yaw", "tilt", "bevel", "roughness", "metalness", "opacity"] as const;
 const soundPreview = new ImpactAudio();
@@ -36,6 +38,10 @@ function StyleFields({ style, update, units }: { style: DominoStyle; update: (pa
       style.height * style.width * style.thickness * style.density)) : null })} />
     {style.mass !== null && <NumberField label="Mass" value={style.mass * 1000} min={1} max={100000} suffix="g" step="any" onCommit={value => update({ mass: value / 1000 })} />}
     <SelectField label="Surface" value={style.material} entries={materials} onChange={value => update({ material: value, ...materialLooks[value] })} />
+    <SelectField label="Surface texture" value={style.texture ?? (style.material === "wood" ? "oak" : "none")} entries={[["none", "Smooth"], ["oak", "Oak grain"]]}
+      onChange={texture => update({ texture })} />
+    <NumberField label="Clearcoat" value={style.clearcoat ?? (style.material === "plastic" ? 0.19 : style.material === "glossy" || style.material === "ceramic" ? 0.65 : 0)}
+      min={0} max={1} step="any" onCommit={clearcoat => update({ clearcoat })} />
     <SelectField label="Impact sound" value={style.impact} entries={impacts} onChange={value => update({ impact: value })} />
   </>;
 }
@@ -201,6 +207,8 @@ export function Inspector({ layout, notice }: { layout: ProjectLayout; notice: (
               })} />)}
           </> : <>
             <SelectField label="Pattern" value={track.palette.pattern} entries={patterns} onChange={pattern => updateTrack(row => { row.palette.pattern = pattern; })} />
+            <SelectField label="Color assignment" value={track.palette.assignment ?? "progress"} entries={[["progress", "Track progression"], ["track", "Individual track"],
+              ["index", "Domino index"], ["world", "World position"]]} onChange={assignment => updateTrack(row => { row.palette.assignment = assignment; })} />
             <div className="palette-row">{track.palette.colors.map((color, i) => <input key={i} type="color" aria-label={"Palette color " + (i + 1)} value={color}
               onChange={event => updateTrack(row => { row.palette.colors[i] = event.target.value; })}
               onContextMenu={event => { event.preventDefault(); if (track.palette.colors.length > 1) updateTrack(row => { row.palette.colors.splice(i, 1); }); }} />)}
@@ -228,12 +236,6 @@ export function Inspector({ layout, notice }: { layout: ProjectLayout; notice: (
         <section className="property-section">
           <h3>Scene Settings</h3>
           <SelectField label="Units" value={project.units} entries={[["cm", "Centimeters"], ["m", "Meters"]]} onChange={units => state.mutate(project => { project.units = units; })} />
-          <SelectField label="Studio" value={project.look.environment} entries={[["dark", "Dark cinematic"], ["white", "White studio"], ["wood", "Wooden table"],
-            ["neon", "Neon room"], ["black", "Black floor"], ["pastel", "Pastel studio"], ["industrial", "Industrial lab"]]}
-            onChange={environment => state.mutate(project => { project.look.environment = environment; })} />
-          <SelectField label="Visual quality" value={project.look.quality} entries={[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["cinematic", "Cinematic"]]}
-            onChange={quality => state.mutate(project => { project.look.quality = quality; })} />
-          <NumberField label="Exposure" value={project.look.exposure} min={0.2} max={3} step="any" onCommit={value => state.mutate(project => { project.look.exposure = value; })} />
           <NumberField label="Random seed" value={project.seed} min={0} max={0xffffffff} step={1} onCommit={value => state.mutate(project => { project.seed = Math.round(value); })} />
           <Toggle label="Global domino budget" checked={!!project.budget} onChange={enabled => state.mutate(project => { project.budget = enabled ? { total: 500, by: "length" } : null; })} />
           {project.budget && <>
@@ -259,17 +261,8 @@ export function Inspector({ layout, notice }: { layout: ProjectLayout; notice: (
           <StyleFields style={project.domino} units={project.units} update={patch => state.mutate(project => { project.domino = { ...project.domino, ...patch }; })} />
         </details>
       </>}
-      {tab === "camera" && <section className="property-section">
-        <h3>Export Camera</h3>
-        <SelectField label="Motion" value={project.camera.mode} entries={[["static", "Static"], ["orbit", "Orbit"], ["top", "Top-down"], ["macro", "Macro"]]}
-          onChange={mode => state.mutate(project => { project.camera.mode = mode; })} />
-        <Toggle label="Auto-frame tracks" checked={project.camera.autoFrame} onChange={autoFrame => state.mutate(project => { project.camera.autoFrame = autoFrame; })} />
-        <NumberField label="Field of view" value={project.camera.fov} min={15} max={100} step="any" suffix="°" onCommit={fov => state.mutate(project => { project.camera.fov = fov; })} />
-        {project.camera.mode === "orbit" && <NumberField label="Orbit speed" value={project.camera.speed} min={-6} max={6} step="any" suffix="rad/s" onCommit={speed => state.mutate(project => { project.camera.speed = speed; })} />}
-        {!project.camera.autoFrame && (["position", "target"] as const).flatMap(key => (["X", "Y", "Z"] as const).map((axis, i) =>
-          <NumberField key={key + axis} label={key + " " + axis} value={project.camera[key][i]} min={-100} max={100} step="any" suffix="m"
-            onCommit={value => state.mutate(project => { project.camera[key][i] = value; })} />))}
-      </section>}
+      {tab === "camera" && <CameraStudio project={project} mutate={state.mutate} />}
+      {tab === "environment" && <EnvironmentStudio project={project} mutate={state.mutate} />}
       {tab === "audio" && <section className="property-section">
         <h3>Collision Audio</h3>
         <Toggle label="Mute" checked={project.audio.muted} onChange={muted => state.mutate(project => { project.audio.muted = muted; })} />

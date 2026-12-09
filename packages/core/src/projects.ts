@@ -1,15 +1,15 @@
 import { measurePath } from "../../geometry/src/arc-length";
 import { flattenPath, shapeAnchors, spiralPoints } from "../../geometry/src/paths";
-import type { Anchor, DominoStyle, Project, Track } from "../../shared-types/src/project";
+import { cameraSchema, contentSchema, directorSchema, type Anchor, type DominoStyle, type Project, type Track } from "../../shared-types/src/project";
 
 export const originalStyle: DominoStyle = {
   height: 0.06, width: 0.03, thickness: 0.008, density: 1150, mass: null,
   friction: 0.65, restitution: 0.12, yaw: 0, tilt: 0, material: "plastic",
-  impact: "plastic", bevel: 0.0012, roughness: 0.36, metalness: 0.05, opacity: 1,
+  impact: "plastic", bevel: 0.0024, roughness: 0.35, metalness: 0, opacity: 1,
 };
 
 export const materialLooks: Record<DominoStyle["material"], Pick<DominoStyle, "roughness" | "metalness" | "opacity">> = {
-  plastic: { roughness: 0.36, metalness: 0.05, opacity: 1 },
+  plastic: { roughness: 0.35, metalness: 0, opacity: 1 },
   wood: { roughness: 0.67, metalness: 0, opacity: 1 },
   ceramic: { roughness: 0.21, metalness: 0.05, opacity: 1 },
   metal: { roughness: 0.24, metalness: 0.85, opacity: 1 },
@@ -25,10 +25,12 @@ export function newProject(name = "Untitled Project"): Project {
     version: 1, id: crypto.randomUUID(), name, created: now, updated: now, units: "cm", seed: 43117,
     tracks: [], domino: { ...originalStyle }, budget: null,
     simulation: { gravity: 9.81, hz: 120, solverIterations: 6, ccd: false, trigger: "first", delay: 0.5, strength: 0.8 },
-    camera: { mode: "orbit", position: [1, 1.25, 1.6], target: [0, 0, 0], autoFrame: true, fov: 37, speed: 0.24 },
-    look: { environment: "dark", quality: "high", exposure: 1.15 },
+    camera: cameraSchema.parse({ mode: "cinematic-follow", position: [1, 1.25, 1.6], target: [0, 0, 0], autoFrame: true, fov: 45, speed: 0.24 }),
+    look: { environment: "white", quality: "high", exposure: 1, studio: {} },
     audio: { muted: false, master: 0.72, collision: 0.75, stereo: true, threshold: 0.00008, voices: 16 },
-    export: { aspect: "9:16", resolution: 1080, fps: 30, mode: "auto", duration: 12, trimStart: 0, trimEnd: null, hold: 0.65, crf: 19, preset: "fast", encoder: "cpu" },
+    export: { aspect: "9:16", resolution: 1080, fps: 60, mode: "auto", duration: 12, trimStart: 0, trimEnd: null, hold: 0.65, crf: 19, preset: "fast", encoder: "cpu" },
+    director: directorSchema.parse({}),
+    content: contentSchema.parse({}),
   };
 }
 
@@ -47,9 +49,11 @@ export function cloneProject(project: Project) {
 }
 
 export const sampleNames = [
-  { key: "spiral", name: "Rainbow Spiral", description: "500 dominoes · dark studio" },
-  { key: "race", name: "Custom Domino Race", description: "250 vs. 250 · top-down" },
-  { key: "giant", name: "Giant Domino Chain", description: "Progressive sizes · macro" },
+  { key: "spiral", name: "Rainbow Spiral", description: "500 dominoes · Clean White Studio" },
+  { key: "wave", name: "Wooden Wave", description: "Light oak · ground-level tracking" },
+  { key: "heart", name: "Pastel Heart", description: "Pastel gradients · overhead" },
+  { key: "race", name: "Red vs Blue Race", description: "250 vs. 250 · dual-track framing" },
+  { key: "giant", name: "Giant Domino Challenge", description: "Progressive sizes · macro to wide" },
 ] as const;
 export type SampleKey = typeof sampleNames[number]["key"];
 
@@ -72,11 +76,38 @@ export function sampleProject(key: SampleKey): Project {
       });
     });
     project.simulation.trigger = "all";
-    project.camera.mode = "top";
+    project.camera.tracking = "wide";
+    project.export.duration = 26;
     return project;
   }
-  project.look.environment = "white";
-  project.camera.mode = "macro";
+  if (key === "wave") {
+    const anchors = Array.from({ length: 101 }, (_, index) => {
+      const t = index / 100;
+      return { x: 3.2 * (t - 0.5), z: Math.sin(t * Math.PI * 4) * 0.18 };
+    });
+    project.tracks = [createTrack(anchors, "Wooden wave", { spacing: 0.024, palette: { pattern: "gradient", colors: ["#FFF0D3", "#EAC499", "#CFA279"] } })];
+    project.domino = { ...project.domino, material: "wood", impact: "wood", ...materialLooks.wood };
+    project.camera.mode = "ground-follow";
+    project.look.environment = "wood";
+    return project;
+  }
+  if (key === "heart") {
+    project.tracks = templateTracks("heart");
+    for (const track of project.tracks) {
+      track.palette = { pattern: "gradient", colors: ["#F4A6C5", "#C6ADFB", "#A6DEDA", "#FFF0B8", "#A9CCF4"] };
+      track.anchors = track.anchors.map(point => ({ x: point.x * 1.55, z: point.z * 1.55 }));
+    }
+    project.camera.mode = "top";
+    project.look.environment = "pastel";
+    return project;
+  }
+  project.look.environment = "industrial";
+  project.camera.mode = "macro-follow";
+  project.camera.ending = "overview";
+  project.director.enabled = true;
+  for (const shot of project.director.shots) shot.enabled = shot.id === "follow" || shot.id === "final";
+  project.director.slowFinal = true;
+  project.export.duration = 5;
   project.domino = { ...project.domino, height: 0.043, width: 0.019, thickness: 0.0043 };
   project.tracks = [createTrack([{ x: -0.2645, z: 0 }, { x: 0.2645, z: 0 }], "Giant chain", {
     mode: "count", count: 24, growth: 1.068, palette: { pattern: "gradient", colors: ["#3d7af1", "#d9a452", "#f25f4a"] },

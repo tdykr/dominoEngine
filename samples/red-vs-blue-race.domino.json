@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "id": "72f360b6-7b49-4a90-8027-6d0f6d450cb1",
+  "name": "Red vs Blue Race",
+  "created": "2026-12-09T14:44:45.302Z",
+  "updated": "2026-12-09T14:44:45.302Z",
+  "units": "cm",
+  "seed": 43117,
+  "tracks": [
+    {
+      "id": "c756e317-bace-4143-9a10-ac93c779ddc3",
+      "name": "Red lane",
+      "anchors": [
+        {
+          "x": -3.1125,
+          "z": -0.14
+        },
+        {
+          "x": 3.1125,
+          "z": -0.14
+        }
+      ],
+      "mode": "count",
+      "count": 250,
+      "spacing": 0.025,
+      "startOffset": 0,
+      "endOffset": 0,
+      "enabled": true,
+      "elevation": 0,
+      "style": {},
+      "palette": {
+        "pattern": "single",
+        "colors": [
+          "#f25550"
+        ]
+      },
+      "manual": [],
+      "weight": 1,
+      "growth": 1,
+      "branches": []
+    },
+    {
+      "id": "c1e4a3fb-a31b-407a-ad1b-20722d198b31",
+      "name": "Blue lane",
+      "anchors": [
+        {
+          "x": -3.1125,
+          "z": 0.14
+        },
+        {
+          "x": 3.1125,
+          "z": 0.14
+        }
+      ],
+      "mode": "count",
+      "count": 250,
+      "spacing": 0.025,
+      "startOffset": 0,
+      "endOffset": 0,
+      "enabled": true,
+      "elevation": 0,
+      "style": {},
+      "palette": {
+        "pattern": "single",
+        "colors": [
+          "#5e99ff"
+        ]
+      },
+      "manual": [],
+      "weight": 1,
+      "growth": 1,
+      "branches": []
+    }
+  ],
+  "domino": {
+    "height": 0.06,
+    "width": 0.03,
+    "thickness": 0.008,
+    "density": 1150,
+    "mass": null,
+    "friction": 0.65,
+    "restitution": 0.12,
+    "yaw": 0,
+    "tilt": 0,
+    "material": "plastic",
+    "impact": "plastic",
+    "bevel": 0.0024,
+    "roughness": 0.35,
+    "metalness": 0,
+    "opacity": 1
+  },
+  "budget": null,
+  "simulation": {
+    "gravity": 9.81,
+    "hz": 120,
+    "solverIterations": 6,
+    "ccd": false,
+    "trigger": "all",
+    "delay": 0.5,
+    "strength": 0.8
+  },
+  "camera": {
+    "mode": "cinematic-follow",
+    "position": [
+      1,
+      1.25,
+      1.6
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "autoFrame": true,
+    "fov": 45,
+    "speed": 0.24,
+    "height": 4,
+    "distance": 8,
+    "lateral": 6,
+    "lookAhead": 5,
+    "positionDamping": 5,
+    "rotationDamping": 4,
+    "movementSpeed": 18,
+    "acceleration": 110,
+    "roll": 0,
+    "collisionAvoidance": true,
+    "tracking": "wide",
+    "trackId": null,
+    "padding": 0.14,
+    "overheadZoom": 0,
+    "overheadTracking": false,
+    "ending": "hold",
+    "focus": 0,
+    "depthOfField": 0,
+    "playbackSpeed": 1,
+    "orbitElevation": 38,
+    "orbitRadius": 0,
+    "keyframes": [],
+    "guides": "none",
+    "safeArea": null
+  },
+  "look": {
+    "environment": "white",
+    "quality": "high",
+    "exposure": 1,
+    "studio": {}
+  },
+  "audio": {
+    "muted": false,
+    "master": 0.72,
+    "collision": 0.75,
+    "stereo": true,
+    "threshold": 0.00008,
+    "voices": 16
+  },
+  "export": {
+    "aspect": "9:16",
+    "resolution": 1080,
+    "fps": 60,
+    "mode": "auto",
+    "duration": 26,
+    "trimStart": 0,
+    "trimEnd": null,
+    "hold": 0.65,
+    "crf": 19,
+    "preset": "fast",
+    "encoder": "cpu"
+  },
+  "director": {
+    "enabled": false,
+    "shots": [
+      {
+        "id": "establish",
+        "enabled": true,
+        "duration": 0.65,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "trigger",
+        "enabled": true,
+        "duration": 0.28,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "follow",
+        "enabled": true,
+        "duration": 1,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "reveal",
+        "enabled": true,
+        "duration": 0.65,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "impact",
+        "enabled": false,
+        "duration": 0.6,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "final",
+        "enabled": true,
+        "duration": 0.8,
+        "transition": "blend",
+        "start": null,
+        "camera": null
+      }
+    ],
+    "slowFinal": false,
+    "slowSpeed": 0.42
+  },
+  "content": {
+    "hook": "",
+    "progress": false,
+    "count": false,
+    "result": false,
+    "asmr": false
+  }
+}

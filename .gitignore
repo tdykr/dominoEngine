@@ -4,5 +4,6 @@ dist/
 output/*
 !output/.gitkeep
 !output/giant-domino-chain.sample.mp4
+!output/giant-domino-challenge.cinematic.mp4
 test-results/
 playwright-report/

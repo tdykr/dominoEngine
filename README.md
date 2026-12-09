@@ -57,27 +57,30 @@ Use Save and Open to work with local projects. Autosave follows changes. The JSO
 
 ## Render an MP4
 
-1. Choose the shot in **Properties → Camera**. Select **Export camera** in the 3D view to inspect the framing. Adjust the scene and volume in **Scene** and **Audio**.
-2. Choose **Export Video**. The default is 9:16, 1080 × 1920, 30 FPS. For a short test use manual duration and **Ultrafast** encoding. Choose a repeatable export trigger in Scene, such as First domino or All track starts.
-3. Select **Render MP4**. Review the stage, frame counter, ETA, and logs. At completion, play the preview, download the video, or open the output folder.
+1. Open **Production** in the 3D viewport and choose a shot in **Properties → Camera**. The preview uses the production lens and environment while the 3D editor retains its own orbit, pan and zoom. Choose an aspect ratio and optional platform guides in the preview controls.
+2. Use **Environment** to set studio lighting, surfaces, shadows and post-processing. Use **Audio** for impact volume and stereo. Enable **Auto Director** under **Camera** to generate shots from the simulation and preview them on the camera timeline. The same tab lets you configure manual keyframes, slow motion and the closing hold.
+3. Choose **Export Video**. New projects default to 9:16, 1080 × 1920, and 60 FPS. Choose 30 FPS for a faster render. For a short test, use manual duration and **Ultrafast** encoding. Set a repeatable trigger in Scene, such as First domino or All track starts.
+4. Select **Render MP4**. Review the stage, frame counter, ETA, and logs. At completion, play the preview, download the video, or open the output folder. Use the batch export control to queue up to six saved project JSON files.
 
-The server validates and freezes a project at submission. It drives a dedicated Chromium page through the simulation at explicit frame timestamps and streams one rendered frame at a time to FFmpeg. The encoder produces H.264 with `yuv420p` and mixes synthesized impacts into stereo AAC. Physics collision events provide the audio timestamps. Output is stored in `output\`; the video library uses adjacent JSON metadata files. The final hold freezes the exported scene at the end of the chosen range.
+The server validates and freezes a project at submission. It drives a dedicated Chromium page through the simulation at explicit frame timestamps and streams one frame at a time to FFmpeg. The encoder uses H.264 with `yuv420p` and stereo AAC. Impact timing and stereo placement come from the physics events and production camera. Slow motion remaps the video frames and impact audio on the same timeline. Platform guides appear in the preview only. Output is stored in `output\` with metadata for the video library. The final hold freezes the simulation at the end of the chosen range.
 
 ## Samples
 
 | Project | File | Layout |
 | --- | --- | --- |
-| Rainbow Spiral | `samples\rainbow-spiral.domino.json` | 500 pieces, rainbow palette, dark studio, orbit camera |
-| Custom Domino Race | `samples\custom-domino-race.domino.json` | 250 red and 250 blue pieces, simultaneous trigger, top-down camera |
-| Giant Domino Chain | `samples\giant-domino-chain.domino.json` | Progressive size ratio, white studio, macro camera |
+| Rainbow Spiral | `samples\cinematic-rainbow-spiral.domino.json` | 500 pieces, Clean White Studio, cinematic follow |
+| Wooden Wave | `samples\wooden-wave.domino.json` | Light oak, ground-level tracking |
+| Pastel Heart | `samples\pastel-heart.domino.json` | Pastel Studio, overhead pattern |
+| Red vs Blue Race | `samples\red-vs-blue-race.domino.json` | 250 pieces per lane, simultaneous trigger and wide tracking |
+| Giant Domino Challenge | `samples\giant-domino-challenge.domino.json` | 24 progressively larger pieces, Industrial Lab, macro tracking and final overview |
 
-Open any sample from the Workspace panel or import its JSON. With the application running on its default port, request the short Giant Domino Chain render from another PowerShell window.
+Open any sample from the Workspace panel or import its JSON. With the application running on its default port, request the Giant Domino Challenge render from another PowerShell window.
 
 ```powershell
 npm.cmd run export:sample
 ```
 
-The sample command writes `output\giant-domino-chain.sample.mp4` on success. The included [sample MP4](output/giant-domino-chain.sample.mp4) has 62 frames at 1080 × 1920 and 30 FPS, with H.264 video and stereo AAC collision audio.
+The sample command writes `output\giant-domino-challenge.cinematic.mp4`. The clip contains 244 frames at 1080 × 1920 and 60 FPS, with H.264 video and stereo AAC collision audio. [Giant Domino Challenge MP4](output/giant-domino-challenge.cinematic.mp4)
 
 ## Checks
 
@@ -89,9 +92,9 @@ npm.cmd run build
 npm.cmd run test:e2e
 ```
 
-The Playwright suite starts a separate local server on port 5174. It checks the editor and project workflow and renders a short vertical video. FFprobe checks resolution, frame rate, video codec, audio codec and duration. FFmpeg checks that the impact audio is audible.
+The Playwright suite starts a separate local server on port 5174. It checks the editor, project persistence, production preview, camera timeline, and render queue. It renders a short vertical video and uses FFprobe and FFmpeg to verify the media format and impact audio.
 
-The Phase 1 acceptance run on Windows 11 passed strict type checking, lint, 14 Vitest tests, both Playwright tests, and the Vite build. Windows 10 execution and the 60 FPS and 4K export settings still need verification. See [TASKS.md](TASKS.md) for the remaining feature work.
+The cinematic export was verified at 60 FPS on Windows 11. Windows 10 execution and 4K export verification remain open. [Implementation tracker](TASKS.md)
 
 ## Troubleshooting and performance
 

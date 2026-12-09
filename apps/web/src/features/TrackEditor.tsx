@@ -1,5 +1,5 @@
 import { Crosshair, Grid3X3, Minus, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { ProjectLayout } from "../../../../packages/core/src/placement";
 import { createTrack } from "../../../../packages/core/src/projects";
 import { type Point2 } from "../../../../packages/geometry/src/arc-length";
@@ -121,12 +121,15 @@ export function TrackEditor({ layout }: { layout: ProjectLayout }) {
       minZ = Math.min(minZ, point.z);
       maxZ = Math.max(maxZ, point.z);
     }
-    const scale = Math.min(1300, size.width * 0.78 / Math.max(0.2, maxX - minX), size.height * 0.74 / Math.max(0.2, maxZ - minZ));
+    const rect = svg.current?.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return;
+    setSize({ width: rect.width, height: rect.height });
+    const scale = Math.min(1300, rect.width * 0.78 / Math.max(0.2, maxX - minX), rect.height * 0.74 / Math.max(0.2, maxZ - minZ));
     setView({ x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, scale: Math.max(minZoomScale, scale) });
-  }, [size.height, size.width, state.project.tracks]);
+  }, [state.project.tracks]);
 
   const fittedProject = useRef("");
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (state.project.id !== fittedProject.current) {
       fittedProject.current = state.project.id;
       fit();

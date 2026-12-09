@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "id": "92c48346-a44c-42c3-a670-e96d1ce3b185",
+  "name": "Giant Domino Challenge",
+  "created": "2026-12-09T14:44:45.304Z",
+  "updated": "2026-12-09T14:44:45.304Z",
+  "units": "cm",
+  "seed": 43117,
+  "tracks": [
+    {
+      "id": "c8efc90d-08a5-4a23-8170-74c3354b0d4f",
+      "name": "Giant chain",
+      "anchors": [
+        {
+          "x": -0.2645,
+          "z": 0
+        },
+        {
+          "x": 0.2645,
+          "z": 0
+        }
+      ],
+      "mode": "count",
+      "count": 24,
+      "spacing": 0.025,
+      "startOffset": 0,
+      "endOffset": 0,
+      "enabled": true,
+      "elevation": 0,
+      "style": {},
+      "palette": {
+        "pattern": "gradient",
+        "colors": [
+          "#3d7af1",
+          "#d9a452",
+          "#f25f4a"
+        ]
+      },
+      "manual": [],
+      "weight": 1,
+      "growth": 1.068,
+      "branches": []
+    }
+  ],
+  "domino": {
+    "height": 0.043,
+    "width": 0.019,
+    "thickness": 0.0043,
+    "density": 1150,
+    "mass": null,
+    "friction": 0.65,
+    "restitution": 0.12,
+    "yaw": 0,
+    "tilt": 0,
+    "material": "plastic",
+    "impact": "plastic",
+    "bevel": 0.0024,
+    "roughness": 0.35,
+    "metalness": 0,
+    "opacity": 1
+  },
+  "budget": null,
+  "simulation": {
+    "gravity": 9.81,
+    "hz": 120,
+    "solverIterations": 6,
+    "ccd": false,
+    "trigger": "first",
+    "delay": 0.5,
+    "strength": 0.8
+  },
+  "camera": {
+    "mode": "macro-follow",
+    "position": [
+      1,
+      1.25,
+      1.6
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "autoFrame": true,
+    "fov": 45,
+    "speed": 0.24,
+    "height": 4,
+    "distance": 8,
+    "lateral": 6,
+    "lookAhead": 5,
+    "positionDamping": 5,
+    "rotationDamping": 4,
+    "movementSpeed": 18,
+    "acceleration": 110,
+    "roll": 0,
+    "collisionAvoidance": true,
+    "tracking": "leading",
+    "trackId": null,
+    "padding": 0.14,
+    "overheadZoom": 0,
+    "overheadTracking": false,
+    "ending": "overview",
+    "focus": 0,
+    "depthOfField": 0,
+    "playbackSpeed": 1,
+    "orbitElevation": 38,
+    "orbitRadius": 0,
+    "keyframes": [],
+    "guides": "none",
+    "safeArea": null
+  },
+  "look": {
+    "environment": "industrial",
+    "quality": "high",
+    "exposure": 1,
+    "studio": {}
+  },
+  "audio": {
+    "muted": false,
+    "master": 0.72,
+    "collision": 0.75,
+    "stereo": true,
+    "threshold": 0.00008,
+    "voices": 16
+  },
+  "export": {
+    "aspect": "9:16",
+    "resolution": 1080,
+    "fps": 60,
+    "mode": "auto",
+    "duration": 5,
+    "trimStart": 0,
+    "trimEnd": null,
+    "hold": 0.65,
+    "crf": 19,
+    "preset": "fast",
+    "encoder": "cpu"
+  },
+  "director": {
+    "enabled": true,
+    "shots": [
+      {
+        "id": "establish",
+        "enabled": false,
+        "duration": 0.65,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "trigger",
+        "enabled": false,
+        "duration": 0.28,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "follow",
+        "enabled": true,
+        "duration": 1,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "reveal",
+        "enabled": false,
+        "duration": 0.65,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "impact",
+        "enabled": false,
+        "duration": 0.6,
+        "transition": "cut",
+        "start": null,
+        "camera": null
+      },
+      {
+        "id": "final",
+        "enabled": true,
+        "duration": 0.8,
+        "transition": "blend",
+        "start": null,
+        "camera": null
+      }
+    ],
+    "slowFinal": true,
+    "slowSpeed": 0.42
+  },
+  "content": {
+    "hook": "",
+    "progress": false,
+    "count": false,
+    "result": false,
+    "asmr": false
+  }
+}

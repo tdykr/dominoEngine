@@ -47,6 +47,9 @@ export const useStudio = create<Store>((set, get) => ({
   mutate: change => set(state => {
     const project = structuredClone(state.project);
     change(project);
+    for (const key of ["tracks", "domino", "budget", "simulation", "camera", "look", "director", "content", "export", "audio"] as const) {
+      if (JSON.stringify(project[key]) === JSON.stringify(state.project[key])) Object.assign(project, { [key]: state.project[key] });
+    }
     project.updated = new Date().toISOString();
     return { project, past: [...state.past.slice(-39), state.project], future: [] };
   }),

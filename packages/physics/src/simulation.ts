@@ -8,7 +8,17 @@ export type ImpactEvent = {
   pan: number;
   material: Domino["style"]["impact"];
   seed: number;
+  position?: [number, number, number];
 };
+
+export type ChainFront = { index: number; trackId: string; progression: number; time: number; score: number };
+export type ChainFrame = { time: number; fronts: readonly ChainFront[]; fallen: number; total: number; still: boolean; impact: number };
+
+export function physicsKey(project: Pick<Project, "id" | "simulation"> & { audio: Pick<Project["audio"], "threshold"> }, dominoes: readonly Domino[]) {
+  return JSON.stringify([project.id, project.simulation, project.audio.threshold, dominoes.map(({ id, trackId, x, z, yaw, pathYaw, pathProgress, elevation, style }) =>
+    [id, trackId, x, z, yaw, pathYaw, pathProgress, elevation, style.height, style.width, style.thickness, style.density,
+      style.mass, style.friction, style.restitution, style.tilt])]);
+}
 
 export type SimulationStats = {
   time: number;
@@ -49,11 +59,16 @@ export class DominoSimulation {
   readonly impacts: ImpactEvent[] = [];
   readonly transforms: Float32Array;
   readonly stats: SimulationStats;
+  readonly chainFrames: ChainFrame[] = [];
   private readonly queue = new RAPIER.EventQueue(true);
   private readonly bodyMap = new Map<number, number>();
   private readonly bodies: RAPIER.RigidBody[];
   private readonly firstIndices: number[] = [];
   private readonly fallen: Uint8Array;
+  private readonly contactTime: Float32Array;
+  private readonly frontStride: number;
+  private presentation: readonly Domino[];
+  private recentImpact = 0;
   private readonly lastImpact = new Map<string, number>();
   private ticks = 0;
   private delayed = false;
@@ -73,6 +88,9 @@ export class DominoSimulation {
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(500, 0.1, 500).setTranslation(0, -0.1, 0)
       .setFriction(0.72).setRestitution(0.05));
     this.fallen = new Uint8Array(dominoes.length);
+    this.contactTime = new Float32Array(dominoes.length).fill(-10);
+    this.frontStride = Math.max(1, config.hz / 60);
+    this.presentation = dominoes;
     this.transforms = new Float32Array(dominoes.length * 7);
     this.stats = { time: 0, fallen: 0, total: dominoes.length, active: 0, lastFallen: null, stepMs: 0, stuck: false, still: false };
     const tracks = new Set<string>();
@@ -97,6 +115,8 @@ export class DominoSimulation {
     });
     this.captureTransforms();
   }
+
+  setPresentation(dominoes: readonly Domino[]) { this.presentation = dominoes; }
 
   arm() {
     if (this.armed) return;
@@ -142,27 +162,35 @@ export class DominoSimulation {
   }
 
   private trackImpact(first: number, second: number, force: number) {
-    if (!this.collecting || this.impacts.length >= 150000) return;
     const a = this.bodyMap.get(first);
     const b = this.bodyMap.get(second);
     const index = a ?? b;
     if (index === undefined) return;
     const time = this.stats.time;
     const impulse = force * this.dt;
+    if (a !== undefined && b !== undefined && impulse >= 0.00001) {
+      this.contactTime[a] = time;
+      this.contactTime[b] = time;
+    }
+    if (!this.collecting || this.impacts.length >= 150000) return;
     if (impulse < this.project.audio.threshold) return;
     const body = this.bodies[index];
     const other = a !== undefined && b !== undefined ? this.bodies[b] : undefined;
-    const domino = this.dominoes[index];
+    const domino = this.presentation[index];
     const speed = magnitude(body.linvel()) + magnitude(body.angvel()) * domino.style.height * 0.5;
     const otherSpeed = other ? magnitude(other.linvel()) + magnitude(other.angvel()) * 0.03 : 0;
     if (Math.max(speed, otherSpeed) < (other ? 0.045 : 0.09)) return;
     const key = Math.min(first, second) + ":" + Math.max(first, second);
     if (time - (this.lastImpact.get(key) ?? -1) < 0.07) return;
     this.lastImpact.set(key, time);
+    const position = body.translation();
+    const intensity = Math.min(1, Math.pow(impulse / 0.016, 0.48));
+    this.recentImpact = Math.max(this.recentImpact, intensity);
     this.impacts.push({
       time,
-      intensity: Math.min(1, Math.pow(impulse / 0.016, 0.48)),
-      pan: Math.max(-0.9, Math.min(0.9, body.translation().x * 1.6)),
+      intensity,
+      pan: Math.max(-0.9, Math.min(0.9, position.x * 1.6)),
+      position: [position.x, position.y, position.z],
       material: domino.style.impact,
       seed: (this.project.seed + Math.imul(this.impacts.length + 1, 0x9e3779b1)) >>> 0,
     });
@@ -181,14 +209,24 @@ export class DominoSimulation {
     this.queue.drainContactForceEvents(event => this.trackImpact(event.collider1(), event.collider2(), event.totalForceMagnitude()));
     let active = 0;
     let moving = false;
+    const candidates = this.ticks % this.frontStride === 0 ? new Map<string, ChainFront>() : null;
     this.bodies.forEach((body, index) => {
-      if (!body.isSleeping()) {
-        active++;
-        if (magnitude(body.linvel()) > 0.025 || magnitude(body.angvel()) > 0.45) moving = true;
-      }
-      if (this.fallen[index]) return;
+      if (body.isSleeping()) return;
+      active++;
+      const angular = magnitude(body.angvel());
+      if (magnitude(body.linvel()) > 0.025 || angular > 0.45) moving = true;
       const { x, z } = body.rotation();
-      if (1 - 2 * (x * x + z * z) < 0.64) {
+      const upright = 1 - 2 * (x * x + z * z);
+      if (candidates && upright > 0.14 && upright < 0.998 && angular > 0.65 && !this.fallen[index]) {
+        const domino = this.dominoes[index];
+        const recentContact = this.stats.time - this.contactTime[index] < 0.14;
+        const progression = domino.pathProgress;
+        const score = progression * 1.6 + Math.min(angular / 12, 1) * 0.16 + (recentContact ? 0.18 : 0) + (1 - upright) * 0.12;
+        if (score > (candidates.get(domino.trackId)?.score ?? -1)) {
+          candidates.set(domino.trackId, { index, trackId: domino.trackId, progression, score, time: this.stats.time });
+        }
+      }
+      if (!this.fallen[index] && upright < 0.64) {
         this.fallen[index] = 1;
         this.stats.fallen++;
         this.stats.lastFallen = this.dominoes[index].id;
@@ -201,6 +239,11 @@ export class DominoSimulation {
     this.stats.still = !this.delayed && this.stats.time - this.lastMotion > 0.9;
     this.stats.stuck = this.stats.still && this.stats.fallen < this.dominoes.length
       && this.stats.time - this.lastFallTime > 0.9 && this.collecting;
+    if (candidates) {
+      this.chainFrames.push({ time: this.stats.time, fronts: [...candidates.values()], fallen: this.stats.fallen, total: this.stats.total,
+        still: this.stats.still, impact: this.recentImpact });
+      this.recentImpact = 0;
+    }
     if (capture) this.captureTransforms();
     this.stats.stepMs = performance.now() - now;
   }
@@ -217,4 +260,25 @@ export class DominoSimulation {
     this.queue.free();
     this.world.free();
   }
+}
+
+export async function analyzeSimulation(project: Project, dominoes: readonly Domino[], signal?: AbortSignal) {
+  const trial = new DominoSimulation(project, dominoes);
+  const limit = project.export.duration;
+  const automatic = project.export.mode === "auto";
+  trial.arm();
+  let completeAt: number | null = null;
+  try {
+    while (trial.stats.time < limit && !trial.stats.still) {
+      signal?.throwIfAborted();
+      for (let tick = 0; tick < 96 && trial.stats.time < limit && !trial.stats.still; tick++) {
+        trial.step(false);
+        if (trial.stats.fallen !== trial.stats.total) continue;
+        completeAt ??= trial.stats.time;
+        if (automatic && trial.stats.time - completeAt >= 0.8) return { end: Math.min(limit, trial.stats.time), history: trial.chainFrames };
+      }
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    return { end: automatic ? Math.min(limit, Math.max(0.25, trial.stats.time)) : limit, history: trial.chainFrames };
+  } finally { trial.dispose(); }
 }

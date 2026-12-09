@@ -2,7 +2,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -26,31 +26,35 @@ export function Button({ variant, size, asChild, className, ...props }: ButtonPr
 export function NumberField({ label, value, onCommit, suffix, min, max, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "type" | "min" | "max"> & {
   label: string; value: number; onCommit: (value: number) => number | void; suffix?: string; min?: number; max?: number;
 }) {
-  const [draft, setDraft] = useState(String(Number(value.toFixed(5))));
-  useEffect(() => { setDraft(String(Number(value.toFixed(5)))); }, [value]);
-  function commit() {
-    const parsed = Number(draft);
-    if (!draft.trim() || !Number.isFinite(parsed)) {
-      setDraft(String(Number(value.toFixed(5))));
+  const field = useRef<HTMLInputElement>(null);
+  const formatted = String(Number(value.toFixed(5)));
+  useLayoutEffect(() => {
+    if (field.current) field.current.value = formatted;
+  }, [formatted]);
+  function commit(input: HTMLInputElement) {
+    const parsed = input.valueAsNumber;
+    if (input.value === formatted) return;
+    if (!Number.isFinite(parsed)) {
+      input.value = formatted;
       return;
     }
     const next = Math.max(min ?? -Infinity, Math.min(max ?? Infinity, parsed));
     const committed = value === next ? value : onCommit(next) ?? next;
-    setDraft(String(committed));
+    input.value = String(Number(committed.toFixed(5)));
   }
   return <label className="field"><span>{label}</span><span className="field-input">
-    <input {...props} aria-label={label} type="number" min={min} max={max} value={draft} onChange={event => setDraft(event.target.value)}
-      onBlur={commit} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+    <input {...props} ref={field} aria-label={label} type="number" min={min} max={max} defaultValue={formatted}
+      onBlur={event => commit(event.currentTarget)} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
     {suffix && <span className="field-suffix">{suffix}</span>}
   </span></label>;
 }
 
-export function TextField({ label, value, onCommit }: { label: string; value: string; onCommit: (value: string) => void }) {
+export function TextField({ label, value, onCommit, allowEmpty = false }: { label: string; value: string; onCommit: (value: string) => void; allowEmpty?: boolean }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => { setDraft(value); }, [value]);
   return <label className="field"><span>{label}</span>
     <input aria-label={label} value={draft} maxLength={100} onChange={event => setDraft(event.target.value)}
-      onBlur={() => { if (draft.trim() && draft.trim() !== value) onCommit(draft.trim()); else setDraft(value); }}
+      onBlur={() => { if ((allowEmpty || draft.trim()) && draft.trim() !== value) onCommit(draft.trim()); else setDraft(value); }}
       onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
   </label>;
 }

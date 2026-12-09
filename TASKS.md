@@ -1,6 +1,6 @@
 ﻿# Domino Studio — Implementation Tracker
 
-Phase 1 is the current scope. Check an implementation task only after its behavior is verified. Open Phase 2 after the Phase 1 acceptance workflow passes on Windows.
+The original editor and MP4 pipeline passed Phase 1 acceptance on Windows 11. Cinematic production work and its verification are tracked below.
 
 ## Baseline
 
@@ -26,7 +26,7 @@ Phase 1 is the current scope. Check an implementation task only after its behavi
 - Store world positions and dimensions in meters, time in seconds, and persisted angles in radians. Store editable anchors, curve handles, placement settings, and individual overrides. Derive rendered transforms and placement warnings from the editable project.
 - Share Zod schemas across import, IndexedDB persistence, and export. Version serialization and validate saved projects at the boundary. Keep editor state and undo history in Zustand, with physics state outside React render updates.
 - Use Rapier WASM for dynamic rigid bodies with cuboid colliders, contact forces, and a default 120 Hz timestep. Build both live and offline simulations from the same validated initial state, with deterministic insertion order and a fixed seed. Detect falls from orientation and keep stable body IDs for audio and playback.
-- Use GPU instances in React Three Fiber. Keep the editor camera independent of the export camera. Advance offline physics and camera state at explicit output timestamps and capture one frame at a time with Chromium. Stream PNG frames with backpressure to FFmpeg and derive audio from the recorded collision timestamps.
+- Use GPU instances in React Three Fiber. Keep the editor camera independent of the production camera. Advance offline physics and camera state at explicit output timestamps and capture one frame at a time with Chromium. Stream JPEG frames with backpressure to FFmpeg and derive audio from the recorded collision timestamps.
 - Make Windows setup check for FFmpeg and FFprobe via explicit configuration, project-local tools, and PATH. Run FFmpeg with argument arrays and controlled output paths. Bind the server to loopback and keep render inputs and output paths inside the local job lifecycle.
 
 ## Risks and verification
@@ -40,8 +40,13 @@ Phase 1 is the current scope. Check an implementation task only after its behavi
 | Export cost | The job streams one JPEG frame at a time and mixes timestamped impacts. FFmpeg receives explicit limited-range YUV conversion. Export speed and hardware support depend on the machine. |
 | Scale | Verified exact placement for 10,000 pieces separately from real-time rendering. Large-scene render and physics benchmarks remain open. |
 
-## Later phases
+## Cinematic production
 
-- [ ] Phase 2 — Branch editing, physics objects and ball triggers, camera shots and keyframes, chain-following camera, background music, text overlays and safe-area guides, SVG import, and library thumbnails. A local rendered-video list and a 60 FPS setting exist. The 60 FPS pipeline has not been verified.
-- [ ] Phase 3 — Supported multi-level layouts, advanced visual effects, batch rendering, performance benchmarks, local social metadata suggestions, 4K verification, and the remaining track templates.
+- [x] Verify independent editor and production cameras, four aspect ratios, preview guides, and saved camera and environment settings in Playwright. Compare a portrait preview frame with the offline render at equal canvas dimensions.
+- [x] Verify Rapier-driven tracking on a line and spiral, selected-lane tracking, stationary framing after a stalled reaction, and front camera clearance against a standing piece.
+- [x] Verify a directed camera timeline, cinematic effects, and batch queuing and cancellation in Playwright. Verify slow-motion time mapping against recorded collisions in Vitest.
+- [x] Run all five editable samples with Rapier. Rainbow Spiral toppled 500 of 500, Wooden Wave 149 of 149, Pastel Heart 145 of 145, Red vs Blue Race 500 of 500, and Giant Domino Challenge 24 of 24.
+- [x] Generate `output/giant-domino-challenge.cinematic.mp4` through the production build. The measured run took 152.3 seconds for 244 frames. FFprobe identified 1080 × 1920, 60 FPS, H.264 `yuv420p`, and stereo AAC. FFmpeg decoded the clip and measured an audio peak of −7.3 dBFS.
+- [ ] Verify 4K exports, Windows 10, and sustained live viewport performance above 500 pieces. Motion blur remains unimplemented.
+- [ ] Branch editing, physics objects and ball triggers, background music, SVG import, library thumbnails, supported multi-level layouts, social metadata suggestions, and remaining track templates.
 - [ ] Persist an interactive trigger recording for offline rendering and seeking. Phase 1 replays configured project triggers.

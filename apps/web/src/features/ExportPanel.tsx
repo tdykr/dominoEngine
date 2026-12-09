@@ -1,16 +1,15 @@
 import { Download, Film, FolderOpen, LoaderCircle } from "lucide-react";
-import { Canvas } from "@react-three/fiber";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { JobState, VideoFile } from "../../../server/src/render";
 import type { Domino } from "../../../../packages/core/src/placement";
-import type { DominoSimulation } from "../../../../packages/physics/src/simulation";
-import { videoSize, type ExportSettings } from "../../../../packages/shared-types/src/project";
+import { decodeProject } from "../../../../packages/core/src/serialization";
+import { aspectOptions, type ExportSettings } from "../../../../packages/shared-types/src/project";
 import { Button, Modal, NumberField, SelectField, Toggle } from "../components/ui";
 import { useStudio } from "../state";
-import { Scene } from "./Scene";
+import { ProductionImage } from "./ProductionView";
 
 const final = new Set(["complete", "failed", "cancelled"]);
-const stages = { preparing: "Preparing", simulating: "Simulating", rendering: "Rendering frames", mixing: "Mixing impact audio", encoding: "Finalizing MP4", complete: "Export complete", failed: "Export failed", cancelled: "Export cancelled" };
+const stages = { queued: "Queued", preparing: "Preparing", simulating: "Simulating", rendering: "Rendering frames", mixing: "Mixing impact audio", encoding: "Finalizing MP4", complete: "Export complete", failed: "Export failed", cancelled: "Export cancelled" };
 const formatBytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1) + " MB";
 const time = (seconds: number) => Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
 
@@ -21,15 +20,76 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return content as T;
 }
 
+function BatchExport() {
+  const [files, setFiles] = useState<File[]>([]);
+  const [jobs, setJobs] = useState<JobState[]>([]);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const polling = jobs.filter(job => !final.has(job.stage)).map(job => job.id).join(",");
+  useEffect(() => {
+    if (!polling) return;
+    const abort = new AbortController();
+    let running = false;
+    const timer = window.setInterval(() => {
+      if (running) return;
+      running = true;
+      void Promise.all(polling.split(",").map(id => request<JobState>("/api/exports/" + id, { signal: abort.signal }))).then(updates => {
+        if (!abort.signal.aborted) setJobs(current => current.map(job => updates.find(update => update.id === job.id) ?? job));
+      }).catch((error: Error) => {
+        if (!abort.signal.aborted) setError(error.message);
+      }).finally(() => { running = false; });
+    }, 600);
+    return () => { abort.abort(); window.clearInterval(timer); };
+  }, [polling]);
+
+  async function queue() {
+    setError("");
+    setPending(true);
+    try {
+      const projects = await Promise.all(files.map(async file => {
+        try { return decodeProject(await file.text()); }
+        catch (error) { throw new Error(file.name + " — " + (error instanceof Error ? error.message : String(error))); }
+      }));
+      const next = await request<JobState[]>("/api/exports/batch", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(projects),
+      });
+      setJobs(current => [...current.filter(job => !final.has(job.stage)), ...next]);
+      setFiles([]);
+    } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+    finally { setPending(false); }
+  }
+
+  return <details className="export-logs batch-export"><summary>Batch render saved projects</summary>
+    <div className="property-actions">
+      <label className="batch-input">Project files<input type="file" multiple accept="application/json,.json" onChange={event => {
+        const selected = Array.from(event.currentTarget.files ?? []);
+        event.currentTarget.value = "";
+        if (selected.length > 6) { setError("Choose up to six project files."); return; }
+        setError("");
+        setFiles(selected);
+      }} /></label>
+      <Button size="small" disabled={pending || !files.length} onClick={() => { void queue(); }}>Queue {files.length || ""} MP4s</Button>
+    </div>
+    {error && <p className="warning" role="alert">{error}</p>}
+    <div className="item-list">
+      {jobs.map(job => <div className="batch-job" key={job.id}>
+        <span>{job.projectName} · {job.error || stages[job.stage]}{job.stage === "rendering" ? ` ${job.percent}%` : ""}</span>
+        {job.file && <Button asChild size="small"><a download href={"/api/videos/" + job.file.id + "?download=1"}>Download</a></Button>}
+        {!final.has(job.stage) && <Button size="small" onClick={() => {
+          void request("/api/exports/" + job.id, { method: "DELETE" }).catch((error: Error) => setError(error.message));
+        }}>Cancel</Button>}
+      </div>)}
+    </div>
+  </details>;
+}
+
 export function ExportPanel({ open, onClose, dominoes }: { open: boolean; onClose: () => void; dominoes: readonly Domino[] }) {
   const project = useStudio(state => state.project);
   const mutate = useStudio(state => state.mutate);
   const [job, setJob] = useState<JobState>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const previewRuntime = useRef<DominoSimulation | null>(null);
   const settings = project.export;
-  const { width, height } = videoSize(settings);
   const id = job?.id;
   const busy = !!job && !final.has(job.stage);
   useEffect(() => {
@@ -71,16 +131,10 @@ export function ExportPanel({ open, onClose, dominoes }: { open: boolean; onClos
     <div className="export-grid">
       <div className="export-preview">
         {job?.file ? <video key={job.file.id} src={"/api/videos/" + job.file.id} controls preload="metadata" /> :
-          <div className="export-aspect" style={{ aspectRatio: width / height }}>
-            <Canvas frameloop="demand" dpr={1} camera={{ near: 0.005, far: 500, position: [1, 1, 1] }}
-              fallback={<div className="viewport-error">WebGL unavailable</div>}>
-              <Scene project={project} dominoes={dominoes} runtime={previewRuntime} mode="shot" />
-            </Canvas>
-            <small>{width} × {height}</small>
-          </div>}
+          <ProductionImage project={project} dominoes={dominoes} />}
       </div>
       <fieldset disabled={busy || pending}>
-        <SelectField label="Aspect ratio" value={settings.aspect} entries={[["9:16", "9:16 Vertical"], ["16:9", "16:9 Landscape"], ["1:1", "1:1 Square"], ["4:5", "4:5 Portrait"]]} onChange={aspect => patch({ aspect })} />
+        <SelectField label="Aspect ratio" value={settings.aspect} entries={aspectOptions} onChange={aspect => patch({ aspect })} />
         <SelectField label="Resolution" value={String(settings.resolution) as "720" | "1080" | "1440" | "2160"} entries={[["720", "720p"], ["1080", "1080p"], ["1440", "1440p"], ["2160", "4K"]]}
           onChange={resolution => patch({ resolution: Number(resolution) as ExportSettings["resolution"] })} />
         <SelectField label="Frame rate" value={String(settings.fps) as "24" | "30" | "60"} entries={[["24", "24 FPS"], ["30", "30 FPS"], ["60", "60 FPS"]]}
@@ -107,6 +161,7 @@ export function ExportPanel({ open, onClose, dominoes }: { open: boolean; onClos
       <details className="export-logs"><summary>Export logs</summary><pre>{job.logs.join("\n")}</pre></details>
     </div>}
     {(error || job?.error) && <p role="alert" className="warning">{error || job?.error}</p>}
+    <BatchExport />
     <div className="modal-actions">
       {job?.file && <Button asChild><a download href={"/api/videos/" + job.file.id + "?download=1"}><Download /> Download MP4</a></Button>}
       <Button onClick={() => { void request("/api/output/open", { method: "POST" }).catch(report); }}><FolderOpen /> Output folder</Button>

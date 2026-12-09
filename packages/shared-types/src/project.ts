@@ -23,12 +23,15 @@ export const dominoStyle = z.object({
   roughness: z.number().min(0).max(1),
   metalness: z.number().min(0).max(1),
   opacity: z.number().min(0.1).max(1),
+  clearcoat: z.number().min(0).max(1).optional(),
+  texture: z.enum(["none", "oak"]).optional(),
   color: hex.optional(),
 });
 
 export const paletteSchema = z.object({
-  pattern: z.enum(["single", "rainbow", "gradient", "alternating", "seeded", "neon", "pastel"]),
+  pattern: z.enum(["single", "rainbow", "gradient", "alternating", "seeded", "neon", "pastel", "warm", "cool", "race"]),
   colors: z.array(hex).min(1).max(24),
+  assignment: z.enum(["progress", "track", "index", "world"]).optional(),
 });
 
 export const manualDomino = z.object({
@@ -69,18 +72,64 @@ export const simulationSchema = z.object({
 });
 
 export const cameraSchema = z.object({
-  mode: z.enum(["static", "orbit", "top", "macro"]),
+  mode: z.enum(["static", "orbit", "top", "macro", "cinematic-follow", "ground-follow", "front-follow", "macro-follow", "manual"]),
   position: point3,
   target: point3,
   autoFrame: z.boolean(),
   fov: z.number().min(15).max(100),
   speed: z.number().min(-6).max(6),
+  height: z.number().min(0.15).max(40).default(4),
+  distance: z.number().min(0.5).max(100).default(8),
+  lateral: z.number().min(-35).max(35).default(6),
+  lookAhead: z.number().int().min(0).max(60).default(5),
+  positionDamping: z.number().min(0.2).max(30).default(5),
+  rotationDamping: z.number().min(0.2).max(30).default(4),
+  movementSpeed: z.number().min(1).max(100).default(18),
+  acceleration: z.number().min(1).max(500).default(110),
+  roll: z.number().min(-30).max(30).default(0),
+  collisionAvoidance: z.boolean().default(true),
+  tracking: z.enum(["selected", "leading", "wide", "race"]).default("leading"),
+  trackId: id.nullable().default(null),
+  padding: z.number().min(0.02).max(2).default(0.14),
+  overheadZoom: z.number().min(0).max(0.65).default(0),
+  overheadTracking: z.boolean().default(false),
+  ending: z.enum(["hold", "overview"]).default("hold"),
+  focus: z.number().min(0).max(100).default(0),
+  depthOfField: z.number().min(0).max(1).default(0),
+  playbackSpeed: z.number().min(0.1).max(3).default(1),
+  orbitElevation: z.number().min(5).max(85).default(38),
+  orbitRadius: z.number().min(0).max(100).default(0),
+  keyframes: z.array(z.object({ time: z.number().min(0).max(120), position: point3, target: point3, fov: z.number().min(15).max(100) })).max(80).default([]),
+  guides: z.enum(["none", "shorts", "tiktok", "reels"]).default("none"),
+  safeArea: z.object({
+    top: z.number().min(0).max(40), right: z.number().min(0).max(40),
+    bottom: z.number().min(0).max(40), left: z.number().min(0).max(40),
+  }).nullable().default(null),
+});
+
+export const studioSchema = z.object({
+  background: hex.optional(), gradient: hex.nullable().optional(), floor: hex.optional(),
+  floorTexture: z.enum(["none", "oak", "concrete", "grass"]).optional(),
+  roughness: z.number().min(0).max(1).optional(), reflection: z.number().min(0).max(1).optional(),
+  ambient: z.number().min(0).max(4).optional(), environmentLight: z.number().min(0).max(4).optional(),
+  key: z.number().min(0).max(8).optional(), fill: z.number().min(0).max(8).optional(), rim: z.number().min(0).max(8).optional(),
+  keyColor: hex.optional(), fillColor: hex.optional(), rimColor: hex.optional(),
+  lightAngle: z.number().min(-180).max(180).optional(),
+  shadows: z.enum(["off", "soft", "high", "cinematic"]).optional(),
+  fog: z.number().min(0).max(1).optional(),
+  bloom: z.number().min(0).max(1).optional(),
+  ambientOcclusion: z.boolean().optional(),
+  backgroundImage: z.string().max(2_800_000).regex(/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/).optional(),
+  textureImage: z.string().max(2_800_000).regex(/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/).optional(),
+  hdri: z.string().max(2_800_000).regex(/^data:application\/octet-stream;base64,[a-zA-Z0-9+/=]+$/).optional(),
+  toneMapping: z.enum(["neutral", "aces", "linear"]).optional(),
 });
 
 export const lookSchema = z.object({
-  environment: z.enum(["dark", "white", "wood", "neon", "black", "pastel", "industrial"]),
+  environment: z.enum(["dark", "white", "wood", "neon", "black", "pastel", "industrial", "garden", "custom"]),
   quality: z.enum(["low", "medium", "high", "cinematic"]),
   exposure: z.number().min(0.2).max(3),
+  studio: studioSchema.default({}),
 });
 
 export const audioSchema = z.object({
@@ -113,6 +162,34 @@ export const exportSchema = z.object({
   }
 });
 
+export const shotIds = ["establish", "trigger", "follow", "reveal", "impact", "final"] as const;
+const directorShot = z.object({
+  id: z.enum(shotIds),
+  enabled: z.boolean(),
+  duration: z.number().min(0.2).max(12),
+  transition: z.enum(["cut", "blend"]),
+  start: z.number().min(0).max(120).nullable(),
+  camera: cameraSchema.shape.mode.nullable(),
+});
+export type DirectorShot = z.infer<typeof directorShot>;
+const defaultShots: DirectorShot[] = shotIds.map((id, index) => ({
+  id, enabled: id !== "impact", duration: [0.65, 0.28, 1, 0.65, 0.6, 0.8][index],
+  transition: id === "final" ? "blend" : "cut", start: null, camera: null,
+}));
+export const directorSchema = z.object({
+  enabled: z.boolean().default(false),
+  shots: z.array(directorShot).max(6).default(() => structuredClone(defaultShots)),
+  slowFinal: z.boolean().default(false),
+  slowSpeed: z.number().min(0.15).max(1).default(0.42),
+});
+export const contentSchema = z.object({
+  hook: z.string().max(120).default(""),
+  progress: z.boolean().default(false),
+  count: z.boolean().default(false),
+  result: z.boolean().default(false),
+  asmr: z.boolean().default(false),
+});
+
 export const projectSchema = z.object({
   version: z.literal(1),
   id,
@@ -132,6 +209,8 @@ export const projectSchema = z.object({
   look: lookSchema,
   audio: audioSchema,
   export: exportSchema,
+  director: directorSchema.prefault({}),
+  content: contentSchema.prefault({}),
 });
 
 export type Project = z.infer<typeof projectSchema>;
@@ -141,6 +220,10 @@ export type ManualDomino = z.infer<typeof manualDomino>;
 export type DominoStyle = z.infer<typeof dominoStyle>;
 export type Palette = z.infer<typeof paletteSchema>;
 export type ExportSettings = z.infer<typeof exportSchema>;
+export type Studio = z.infer<typeof studioSchema>;
+export type CameraSettings = z.infer<typeof cameraSchema>;
+
+export const aspectOptions = [["9:16", "9:16 Vertical"], ["16:9", "16:9 Landscape"], ["1:1", "1:1 Square"], ["4:5", "4:5 Portrait"]] as const;
 
 export function videoSize(settings: Pick<ExportSettings, "aspect" | "resolution">) {
   const [wide, tall] = settings.aspect.split(":").map(Number);

@@ -2,13 +2,14 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { chromium, type Browser } from "playwright";
+import { presentationTime, sourceTime, type ProductionPlan } from "../../../packages/core/src/direction";
 import type { ImpactEvent } from "../../../packages/physics/src/simulation";
 import { videoSize, type Project } from "../../../packages/shared-types/src/project";
 import { chooseEncoder, codecArgs, runFFmpeg } from "./ffmpeg";
 import { writeCollisionWave } from "./wave";
 
 export const output = resolve("output");
-export type Stage = "preparing" | "simulating" | "rendering" | "mixing" | "encoding" | "complete" | "cancelled" | "failed";
+export type Stage = "queued" | "preparing" | "simulating" | "rendering" | "mixing" | "encoding" | "complete" | "cancelled" | "failed";
 export type VideoFile = { id: string; projectId: string; projectName: string; created: string; duration: number; width: number; height: number; fps: number; bytes: number };
 export type JobState = {
   id: string; projectName: string; stage: Stage; frames: number; total: number; percent: number;
@@ -16,8 +17,10 @@ export type JobState = {
 };
 
 type Job = { state: JobState; abort: AbortController; started: number; renderStart: number };
-type CaptureDriver = { probe: (limit: number) => Promise<number>; frame: (time: number) => void; impacts: () => ImpactEvent[] };
+type CaptureDriver = { prepare: () => Promise<ProductionPlan>; frame: (time: number) => void; impacts: () => ImpactEvent[] };
 const jobs = new Map<string, Job>();
+const waiting: { job: Job; project: Project; origin: string }[] = [];
+let active: Job | undefined;
 const settled = new Set<Stage>(["complete", "failed", "cancelled"]);
 export const videoPath = (id: string) => join(output, id + ".mp4");
 
@@ -64,7 +67,7 @@ async function render(job: Job, project: Project, origin: string) {
     signal.throwIfAborted();
     log(job, "Encoder: " + codec);
     const { width, height } = videoSize(project.export);
-    const { fps, duration, mode, trimStart, trimEnd, hold } = project.export;
+    const { fps } = project.export;
     browser = await browserInstance();
     signal.throwIfAborted();
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
@@ -79,12 +82,11 @@ async function render(job: Job, project: Project, origin: string) {
       page.waitForEvent("pageerror", { timeout: 30000 }).then(error => { throw error; }),
     ]);
     stage(job, "simulating", 5, "Preparing fixed-timestep simulation.");
-    const end = mode === "auto" ? await page.evaluate(limit =>
-      (window as Window & { dominoRender: CaptureDriver }).dominoRender.probe(limit), duration) : duration;
+    const plan = await page.evaluate(() => (window as Window & { dominoRender: CaptureDriver }).dominoRender.prepare());
     signal.throwIfAborted();
-    const finish = Math.min(trimEnd ?? end, end);
-    if (finish <= trimStart) throw new Error("The trim starts after the simulated sequence ends.");
-    const frameCount = Math.ceil((finish - trimStart + hold) * fps - 1e-8);
+    if (plan.finish <= project.export.trimStart) throw new Error("The trim starts after the simulated sequence ends.");
+    const actionDuration = presentationTime(plan, plan.finish);
+    const frameCount = Math.ceil((actionDuration + plan.hold) * fps - 1e-8);
     const outputDuration = frameCount / fps;
     job.state.total = frameCount;
     const visual = join(tmp, "picture.mp4");
@@ -99,7 +101,7 @@ async function render(job: Job, project: Project, origin: string) {
     ], signal, message => log(job, message));
     for (let index = 0; index < frameCount; index++) {
       signal.throwIfAborted();
-      const time = Math.min(finish, trimStart + index / fps);
+      const time = sourceTime(plan, index / fps);
       const jpeg = await page.evaluate(({ time, width, height }) => {
         (window as Window & { dominoRender: CaptureDriver }).dominoRender.frame(time);
         const canvas = document.querySelector("canvas");
@@ -116,13 +118,14 @@ async function render(job: Job, project: Project, origin: string) {
       const driver = (window as Window & { dominoRender: CaptureDriver }).dominoRender;
       driver.frame(end);
       return driver.impacts();
-    }, finish);
+    }, plan.finish);
     await browser.close();
     browser = undefined;
     encoder.finish();
     await encoder.done;
     stage(job, "mixing", 93, "Mixing " + impacts.length + " recorded physics impacts.");
-    await writeCollisionWave(wave, impacts, project.audio, trimStart, finish, outputDuration);
+    const timedImpacts = impacts.map(event => ({ ...event, time: presentationTime(plan, event.time) }));
+    await writeCollisionWave(wave, timedImpacts, project.audio, 0, actionDuration, outputDuration);
     signal.throwIfAborted();
     stage(job, "encoding", 97, "Muxing H.264 and AAC into MP4.");
     encoder = runFFmpeg(["-i", visual, "-i", wave, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
@@ -153,25 +156,47 @@ async function render(job: Job, project: Project, origin: string) {
   }
 }
 
-export function startExport(project: Project, origin: string) {
-  if ([...jobs.values()].some(job => !settled.has(job.state.stage))) return undefined;
-  if (jobs.size >= 30) {
-    const first = jobs.keys().next().value;
-    if (first) jobs.delete(first);
+function dispatchExports() {
+  if (active) return;
+  const next = waiting.shift();
+  if (!next) return;
+  const { job, project, origin } = next;
+  active = job;
+  job.started = performance.now();
+  stage(job, "preparing", 0, "Starting the export.");
+  void render(job, project, origin).finally(() => {
+    active = undefined;
+    dispatchExports();
+  });
+}
+
+export function queueExports(projects: readonly Project[], origin: string) {
+  if (waiting.length + projects.length > 12) return undefined;
+  const states = projects.map(project => {
+    const id = crypto.randomUUID();
+    const state: JobState = { id, projectName: project.name, stage: "queued", frames: 0, total: 0, percent: 0, elapsed: 0, eta: null, logs: ["Project configuration validated."] };
+    const job = { state, abort: new AbortController(), started: performance.now(), renderStart: 0 };
+    jobs.set(id, job);
+    waiting.push({ job, project, origin });
+    return state;
+  });
+  for (const [id, job] of jobs) {
+    if (jobs.size <= 30) break;
+    if (settled.has(job.state.stage)) jobs.delete(id);
   }
-  const id = crypto.randomUUID();
-  const state: JobState = { id, projectName: project.name, stage: "preparing", frames: 0, total: 0, percent: 0, elapsed: 0, eta: null, logs: ["Project configuration validated."] };
-  const job = { state, abort: new AbortController(), started: performance.now(), renderStart: 0 };
-  jobs.set(id, job);
-  void render(job, project, origin);
-  return state;
+  dispatchExports();
+  return states;
+}
+
+export function startExport(project: Project, origin: string) {
+  return active || waiting.length ? undefined : queueExports([project], origin)?.[0];
 }
 
 export function getExport(id: string) {
   const job = jobs.get(id);
   if (!job) return undefined;
   const now = performance.now();
-  if (!settled.has(job.state.stage)) job.state.elapsed = (now - job.started) / 1000;
+  if (job.state.stage !== "queued" && !settled.has(job.state.stage)) job.state.elapsed = (now - job.started) / 1000;
   job.state.eta = job.state.stage === "rendering" && job.state.frames > 0
     ? (now - job.renderStart) / 1000 * (job.state.total - job.state.frames) / job.state.frames
     : null;
@@ -181,6 +206,12 @@ export function getExport(id: string) {
 export function cancelExport(id: string) {
   const job = jobs.get(id);
   if (!job || settled.has(job.state.stage)) return false;
+  if (job.state.stage === "queued") {
+    const index = waiting.findIndex(entry => entry.job === job);
+    if (index >= 0) waiting.splice(index, 1);
+    stage(job, "cancelled", 0, "Removed from the export queue.");
+    return true;
+  }
   job.abort.abort();
   return true;
 }
