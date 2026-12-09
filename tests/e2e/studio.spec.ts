@@ -2,7 +2,9 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { mediaTool } from "../../apps/server/src/ffmpeg";
+import { layoutProject } from "../../packages/core/src/placement";
 import { createTrack, newProject } from "../../packages/core/src/projects";
+import { decodeProject } from "../../packages/core/src/serialization";
 import type { JobState } from "../../apps/server/src/render";
 
 test("changes the Rainbow Spiral layers and restores them from a saved project", async ({ page }) => {
@@ -136,6 +138,113 @@ test("draws, edits, simulates, and restores an exact-count track", async ({ page
   await expect(page.getByTestId("simulation-total")).toHaveText("500");
 });
 
+test("turns an uploaded image into an editable and playable domino mosaic", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import Image", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Image to Dominoes" });
+  const file = dialog.getByLabel("Image file");
+  const create = dialog.getByRole("button", { name: "Create Domino Project" });
+  await expect(create).toBeDisabled();
+  await file.setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("not a PNG") });
+  await expect(dialog.getByRole("alert")).toHaveText("This image could not be opened.");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 16;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#ff5500";
+    context.fillRect(0, 0, 12, 8);
+    context.fillStyle = "#0055ff";
+    context.fillRect(12, 0, 12, 8);
+    return canvas.toDataURL().split(",")[1];
+  });
+  await file.setInputFiles({ name: "Colored picture.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await expect(dialog.getByText("32 × 16 grid · 192 dominoes", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Longest side").selectOption("16");
+  await expect(dialog.getByText("16 × 8 grid · 48 dominoes", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "Domino mosaic preview" })).toBeVisible();
+  await create.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel("Project name")).toHaveValue("Colored picture");
+  const pieces = page.getByTestId("track-editor").locator("[data-piece-id]");
+  await expect(pieces).toHaveCount(48);
+  await expect(pieces.first()).toHaveAttribute("fill", "#ff5500");
+  await pieces.first().click();
+  await page.getByLabel("Domino color", { exact: true }).fill("#22bb66");
+  await expect(pieces.first()).toHaveAttribute("fill", "#22bb66");
+  await page.getByRole("button", { name: "Camera", exact: true }).click();
+  await expect(page.getByLabel("Camera mode")).toHaveValue("top");
+  await page.getByTestId("play-simulation").click();
+  await expect(page.getByTestId("fallen-count")).toHaveText("48");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Project saved locally.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(pieces).toHaveCount(48);
+  await expect(pieces.first()).toHaveAttribute("fill", "#22bb66");
+});
+
+test("recolors selected tracks, individual pieces, and the entire project", async ({ page }) => {
+  const project = newProject("Bulk color test");
+  project.look.quality = "low";
+  const first = createTrack([{ x: 0, z: 0 }, { x: 0, z: 0.275 }], "First lane",
+    { mode: "count", count: 12, style: { color: "#881122", roughness: 0.45 } });
+  const second = createTrack([{ x: 0.2, z: 0 }, { x: 0.2, z: 0.275 }], "Second lane", { mode: "count", count: 12 });
+  const manual = createTrack([{ x: 0.4, z: 0 }, { x: 0.4, z: 0.28 }], "Hand placed", {
+    mode: "manual",
+    manual: [
+      { id: "red-piece", position: { x: 0.4, z: 0 }, elevation: 0, rotation: 0, style: { color: "#ff0000" } },
+      { id: "blue-piece", position: { x: 0.4, z: 0.28 }, elevation: 0, rotation: 0, style: { color: "#0000ff" } },
+    ],
+  });
+  project.tracks = [first, second, manual];
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles({ name: "bulk.domino.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
+  await expect(page.getByLabel("Project name")).toHaveValue(project.name);
+
+  const readProject = async () => {
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export project JSON" }).click();
+    const stream = await (await download).createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return decodeProject(Buffer.concat(chunks).toString("utf8"));
+  };
+  const color = page.getByLabel("Bulk domino color");
+  await page.getByRole("button", { name: second.name, exact: true }).click({ modifiers: ["Shift"] });
+  await page.getByRole("button", { name: "Step forward" }).click();
+  await expect(page.getByTestId("simulation-time")).not.toHaveText("0.00 s");
+  const time = await page.getByTestId("simulation-time").textContent();
+  await color.fill("#33aa55");
+  await page.getByRole("button", { name: "Apply to selected tracks" }).click();
+  const changed = (await readProject()).tracks;
+  expect(changed.slice(0, 2).map(track => track.palette.colors[0])).toEqual(["#33aa55", "#33aa55"]);
+  expect(changed[0].style).toEqual({ roughness: 0.45 });
+  expect(changed[2].manual.map(piece => piece.style.color)).toEqual(["#ff0000", "#0000ff"]);
+  await expect(page.getByTestId("simulation-time")).toHaveText(time ?? "");
+
+  await page.locator('[data-piece-id="red-piece"]').click();
+  await color.fill("#22bbcc");
+  await page.getByRole("button", { name: "Apply to selected pieces" }).click();
+  await expect(page.locator('[data-piece-id="red-piece"]')).toHaveAttribute("fill", "#22bbcc");
+  await expect(page.locator('[data-piece-id="blue-piece"]')).toHaveAttribute("fill", "#0000ff");
+
+  await page.getByTestId("track-editor").click({ position: { x: 12, y: 12 } });
+  await expect(page.getByRole("button", { name: "Apply to selected tracks" })).toBeDisabled();
+  await color.fill("#cc44aa");
+  await page.getByRole("button", { name: "Apply to all" }).click();
+  await expect(page.locator('[data-piece-id="blue-piece"]')).toHaveAttribute("fill", "#cc44aa");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator('[data-piece-id="blue-piece"]')).toHaveAttribute("fill", "#0000ff");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Project saved locally.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Project name")).toHaveValue(project.name);
+  const { dominoes } = layoutProject(await readProject());
+  expect(dominoes).toHaveLength(26);
+  expect(new Set(dominoes.map(domino => domino.color))).toEqual(new Set(["#cc44aa"]));
+});
+
 test("renders an audible vertical H.264 and AAC MP4 through the UI", async ({ page, request }, testInfo) => {
   const project = newProject("Known-good MP4 test");
   project.tracks = [createTrack([{ x: -0.2, z: -0.28 }, { x: 0.18, z: 0.15 }], "Physics fixture", { mode: "count", count: 24 })];
@@ -178,7 +287,7 @@ test("renders an audible vertical H.264 and AAC MP4 through the UI", async ({ pa
   expect(Number(stderr.match(/max_volume: (-?[\d.]+)/)?.[1])).toBeGreaterThan(-50);
 });
 
-test("preserves a production shot independently of editor orbit and scene styling", async ({ page }) => {
+test("preserves a production shot independently of editor orbit and scene styling", async ({ page }, testInfo) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open production camera preview" }).click();
   const picture = page.getByTestId("production-picture");
@@ -190,7 +299,18 @@ test("preserves a production shot independently of editor orbit and scene stylin
   await page.getByRole("button", { name: "Editor view", exact: true }).click();
   await page.getByLabel("3D view angle").selectOption("side");
   await page.getByRole("button", { name: "Open production camera preview" }).click();
-  expect((await picture.screenshot()).equals(beforeOrbit)).toBe(true);
+  let afterOrbit: Buffer | undefined;
+  try {
+    // The preview mounts a new WebGL canvas when reopened.
+    await expect.poll(async () => {
+      afterOrbit = await picture.screenshot();
+      return afterOrbit.equals(beforeOrbit);
+    }).toBe(true);
+  } catch (error) {
+    await testInfo.attach("before editor orbit", { body: beforeOrbit, contentType: "image/png" });
+    if (afterOrbit) await testInfo.attach("after editor orbit", { body: afterOrbit, contentType: "image/png" });
+    throw error;
+  }
   await page.getByLabel("Safe-area guides").selectOption("tiktok");
   await expect(page.getByTestId("production-safe-area")).toBeVisible();
   for (const [aspect, ratio] of [["16:9", 16 / 9], ["1:1", 1], ["4:5", 4 / 5]] as const) {

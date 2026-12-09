@@ -360,7 +360,9 @@ export function TrackEditor({ layout }: { layout: ProjectLayout }) {
             {track.mode === "manual" && track.manual.map(piece => {
               const shift = manualPreview && (manualPreview.id === piece.id || state.pieces.includes(piece.id)) ? manualPreview : undefined;
               const x = piece.position.x + (shift?.dx ?? 0), z = piece.position.z + (shift?.dz ?? 0);
-              return <rect key={piece.id} x={x - pixels * 4} y={z - pixels * 3} width={pixels * 8} height={pixels * 6} rx={pixels}
+              const width = piece.style.width ?? track.style.width ?? state.project.domino.width;
+              const halfWidth = Math.min(pixels * 4, width / 2), halfHeight = Math.min(pixels * 3, width / 2);
+              return <rect key={piece.id} x={x - halfWidth} y={z - halfHeight} width={2 * halfWidth} height={2 * halfHeight} rx={pixels}
                 data-track-id={track.id} data-piece-id={piece.id} fill={piece.style.color ?? "#dc9d52"} stroke={state.pieces.includes(piece.id) ? "#fff4d7" : "#27211c"}
                 vectorEffect="non-scaling-stroke" transform={`rotate(${-piece.rotation * 180 / Math.PI} ${x} ${z})`} />;
             })}

@@ -34,6 +34,10 @@ $env:FFPROBE_PATH = 'C:\Tools\ffmpeg\bin\ffprobe.exe'
 4. Use **Manual placement** to edit individual pieces. Switching a populated track to manual captures its current positions. The **Domino** tool adds pieces and Shift-click selects several for bulk editing. Drag the selected pieces in the 2D editor, or edit their rotation, color, or dimensions in Properties.
 5. Use the **Palette** section to set a pattern and its colors. Change the visual surface and the physical properties independently in **Domino Properties**. Set an optional global budget in the **Scene** tab.
 
+Use **Properties → Selection → Bulk Domino Color** to apply one color. Shift-click tracks in the Workspace list or manual dominoes on the map, then apply the color to the selection. **Apply to all** recolors the whole project. Each application can be undone in one step.
+
+Use **Import Image** in the toolbar to turn a PNG, JPEG, or WebP into a new domino mosaic project. Pick the maximum grid size from 16 to 64 tiles on the longest side, then check the preview before creating the project. The mosaic preserves the image proportions and uses the visible cells as editable dominoes. The production camera opens with an overhead shot, and Play starts all rows together. Transparent gaps can interrupt a row's chain reaction.
+
 Middle-mouse dragging pans the 2D view. Scroll over the map or pinch on a trackpad to zoom around the pointer. Use the **+** and **−** buttons in the lower-right corner to zoom from the center, or click the percentage to fit the tracks. With the map focused, **+**, **−**, and **0** do the same. The grid icon toggles snapping. In 3D, drag to orbit, right-drag to pan, and scroll to zoom. Drag the borders between panels to resize them.
 
 Select an intact Rainbow Spiral track and set **Spiral layers** under **Properties → Selection**. Enter a number from 1 to 20. Each layer is one complete turn. The editor changes the spiral radius to preserve the track length and placement settings, and the new path is saved with the project.

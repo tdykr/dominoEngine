@@ -1,6 +1,6 @@
 import {
   Box, ChevronDown, Circle, ClipboardList, Dice5, Download, Eraser, Eye, EyeOff, FilePlus2, Film, FolderOpen, Grid2X2,
-  Hand, Layers3, Minus, MousePointer2, MoveUpRight, PanelLeft, PanelRight, Pencil, Redo2, Save, Spline, Square, Undo2, Upload, Waves,
+  Hand, ImagePlus, Layers3, Minus, MousePointer2, MoveUpRight, PanelLeft, PanelRight, Pencil, Redo2, Save, Spline, Square, Undo2, Upload, Waves,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { layoutProject } from "../../../packages/core/src/placement";
@@ -9,6 +9,7 @@ import { decodeProject, encodeProject } from "../../../packages/core/src/seriali
 import type { Project } from "../../../packages/shared-types/src/project";
 import { Button, Modal, NumberField, TextField } from "./components/ui";
 import { ExportPanel, VideoLibrary } from "./features/ExportPanel";
+import { ImageImport } from "./features/ImageImport";
 import { Inspector } from "./features/Inspector";
 import { Timeline } from "./features/Timeline";
 import { TrackEditor } from "./features/TrackEditor";
@@ -98,7 +99,7 @@ export function App() {
   const importFile = useRef<HTMLInputElement>(null);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState("");
-  const [dialog, setDialog] = useState<"open" | "export" | "videos" | null>(null);
+  const [dialog, setDialog] = useState<"open" | "image" | "export" | "videos" | null>(null);
   const [saved, setSaved] = useState<Project[]>([]);
   const [deleteCandidate, setDeleteCandidate] = useState<Project>();
   const [side, setSide] = useState({ left: 208, right: 282, leftHidden: false, rightHidden: false, split: 48 });
@@ -227,6 +228,7 @@ export function App() {
         <Button variant="ghost" size="icon" disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" onClick={() => useStudio.getState().redo()}><Redo2 /></Button>
         <span className="toolbar-divider" />
         <Button variant="ghost" size="small" title="Import project JSON" onClick={() => importFile.current?.click()}><Upload /> <span>Import</span></Button>
+        <Button variant="ghost" size="small" title="Import image as dominoes" aria-label="Import Image" onClick={() => setDialog("image")}><ImagePlus /> <span>Import Image</span></Button>
         <Button variant="ghost" size="icon" title="Export project JSON" aria-label="Export project JSON" onClick={exportJson}><Download /></Button>
       </div>
       <div className="toolbar-right">
@@ -260,6 +262,7 @@ export function App() {
     }} />
     {notice && <div className="toast" role="status">{notice}</div>}
     <ExportPanel open={dialog === "export"} onClose={dismiss} dominoes={layout.dominoes} />
+    {dialog === "image" && <ImageImport onClose={dismiss} onCreate={open} />}
     {dialog === "videos" && <VideoLibrary onClose={dismiss} />}
     {dialog === "open" && <Modal title="Open project" onClose={dismiss}>
       {saved.length === 0 && <p className="muted">No projects saved yet.</p>}

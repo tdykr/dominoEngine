@@ -50,6 +50,7 @@ export function Inspector({ layout, notice }: { layout: ProjectLayout; notice: (
   const state = useStudio();
   const [tab, setTab] = useState<InspectTab>("track");
   const [transforms, setTransforms] = useState({ x: 0, z: 0, rotate: 0, scale: 1 });
+  const [bulkColor, setBulkColor] = useState("#ee6855");
   const { project } = state;
   const track = project.tracks.find(track => track.id === state.tracks[0]);
   const sample = track && layout.tracks.get(track.id);
@@ -151,6 +152,30 @@ export function Inspector({ layout, notice }: { layout: ProjectLayout; notice: (
     });
   }
 
+  function applyColor(all: boolean) {
+    const selectedTracks = new Set(state.tracks);
+    const selectedPieces = !all && state.pieces.length ? new Set(state.pieces) : null;
+    state.mutate(project => {
+      for (const track of project.tracks) {
+        if (selectedPieces) {
+          if (track.mode !== "manual") continue;
+          for (const piece of track.manual) {
+            if (selectedPieces.has(piece.id)) piece.style.color = bulkColor;
+          }
+          continue;
+        }
+        if (!all && !selectedTracks.has(track.id)) continue;
+        track.palette.pattern = "single";
+        track.palette.colors[0] = bulkColor;
+        // A project-level color takes precedence over the track palette in older projects.
+        if (project.domino.color) track.style.color = bulkColor;
+        else delete track.style.color;
+        for (const piece of track.manual) piece.style.color = bulkColor;
+      }
+    });
+    notice(all ? "Color applied to all dominoes." : "Color applied to the selection.");
+  }
+
   const effective = { ...project.domino, ...track?.style, ...manual[0]?.style };
   return <aside className="inspector">
     <div className="sidebar-heading"><h2>Properties</h2></div>
@@ -158,6 +183,17 @@ export function Inspector({ layout, notice }: { layout: ProjectLayout; notice: (
       {tabs.map(([name, label]) => <button key={name} className={name === tab ? "active" : ""} onClick={() => setTab(name)}>{label}</button>)}
     </nav>
     <div className="inspector-scroll">
+      {tab === "track" && project.tracks.length > 0 && <section className="property-section">
+        <h3>Bulk Domino Color</h3>
+        <label className="field"><span>Color</span><input type="color" aria-label="Bulk domino color" value={bulkColor}
+          onChange={event => setBulkColor(event.target.value)} /></label>
+        <div className="property-actions">
+          <Button size="small" disabled={!track} onClick={() => applyColor(false)}>
+            {state.pieces.length ? "Apply to selected pieces" : "Apply to selected tracks"}
+          </Button>
+          <Button size="small" onClick={() => applyColor(true)}>Apply to all</Button>
+        </div>
+      </section>}
       {tab === "track" && !track && <div className="inspector-empty">Select or draw a track to edit its properties.</div>}
       {tab === "track" && track && <>
         <section className="property-section">
