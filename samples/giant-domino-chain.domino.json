@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "id": "cacb3c46-83e0-4acd-a4cd-f4ce3ab97544",
+  "name": "Giant Domino Chain",
+  "created": "2026-12-09T04:48:59.019Z",
+  "updated": "2026-12-09T04:48:59.019Z",
+  "units": "cm",
+  "seed": 43117,
+  "tracks": [
+    {
+      "id": "1197bc05-0f30-4907-8f93-b0f0920e4681",
+      "name": "Giant chain",
+      "anchors": [
+        {
+          "x": -0.2645,
+          "z": 0
+        },
+        {
+          "x": 0.2645,
+          "z": 0
+        }
+      ],
+      "mode": "count",
+      "count": 24,
+      "spacing": 0.025,
+      "enabled": true,
+      "elevation": 0,
+      "startOffset": 0,
+      "endOffset": 0,
+      "style": {},
+      "palette": {
+        "pattern": "gradient",
+        "colors": [
+          "#3d7af1",
+          "#d9a452",
+          "#f25f4a"
+        ]
+      },
+      "manual": [],
+      "weight": 1,
+      "growth": 1.068,
+      "branches": []
+    }
+  ],
+  "domino": {
+    "height": 0.043,
+    "width": 0.019,
+    "thickness": 0.0043,
+    "density": 1150,
+    "mass": null,
+    "friction": 0.65,
+    "restitution": 0.12,
+    "yaw": 0,
+    "tilt": 0,
+    "material": "plastic",
+    "impact": "plastic",
+    "bevel": 0.0012,
+    "roughness": 0.36,
+    "metalness": 0.05,
+    "opacity": 1
+  },
+  "budget": null,
+  "simulation": {
+    "gravity": 9.81,
+    "hz": 120,
+    "solverIterations": 6,
+    "ccd": false,
+    "trigger": "first",
+    "delay": 0.5,
+    "strength": 0.8
+  },
+  "camera": {
+    "mode": "macro",
+    "position": [
+      1,
+      1.25,
+      1.6
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "autoFrame": true,
+    "fov": 37,
+    "speed": 0.24
+  },
+  "look": {
+    "environment": "white",
+    "quality": "high",
+    "exposure": 1.15
+  },
+  "audio": {
+    "muted": false,
+    "master": 0.72,
+    "collision": 0.75,
+    "stereo": true,
+    "threshold": 0.00008,
+    "voices": 16
+  },
+  "export": {
+    "aspect": "9:16",
+    "resolution": 1080,
+    "fps": 30,
+    "mode": "auto",
+    "duration": 12,
+    "trimStart": 0,
+    "trimEnd": null,
+    "hold": 0.65,
+    "crf": 19,
+    "preset": "fast",
+    "encoder": "cpu"
+  }
+}

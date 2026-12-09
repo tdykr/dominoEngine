@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.tools/
+output/*
+!output/.gitkeep
+!output/giant-domino-chain.sample.mp4
+test-results/
+playwright-report/

@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "id": "d29aa261-f71f-4f2f-8527-6a31e56d6f22",
+  "name": "Custom Domino Race",
+  "created": "2026-12-09T04:48:59.013Z",
+  "updated": "2026-12-09T04:48:59.013Z",
+  "units": "cm",
+  "seed": 43117,
+  "tracks": [
+    {
+      "id": "e259456d-5b02-454c-9f5f-7a5b22a1fe2b",
+      "name": "Red lane",
+      "anchors": [
+        {
+          "x": -3.1125,
+          "z": -0.14
+        },
+        {
+          "x": 3.1125,
+          "z": -0.14
+        }
+      ],
+      "mode": "count",
+      "count": 250,
+      "spacing": 0.025,
+      "enabled": true,
+      "elevation": 0,
+      "startOffset": 0,
+      "endOffset": 0,
+      "style": {},
+      "palette": {
+        "pattern": "single",
+        "colors": [
+          "#f25550"
+        ]
+      },
+      "manual": [],
+      "weight": 1,
+      "growth": 1,
+      "branches": []
+    },
+    {
+      "id": "e98a4eb8-30fb-4f7f-8244-1851eb7384f5",
+      "name": "Blue lane",
+      "anchors": [
+        {
+          "x": -3.1125,
+          "z": 0.14
+        },
+        {
+          "x": 3.1125,
+          "z": 0.14
+        }
+      ],
+      "mode": "count",
+      "count": 250,
+      "spacing": 0.025,
+      "enabled": true,
+      "elevation": 0,
+      "startOffset": 0,
+      "endOffset": 0,
+      "style": {},
+      "palette": {
+        "pattern": "single",
+        "colors": [
+          "#5e99ff"
+        ]
+      },
+      "manual": [],
+      "weight": 1,
+      "growth": 1,
+      "branches": []
+    }
+  ],
+  "domino": {
+    "height": 0.06,
+    "width": 0.03,
+    "thickness": 0.008,
+    "density": 1150,
+    "mass": null,
+    "friction": 0.65,
+    "restitution": 0.12,
+    "yaw": 0,
+    "tilt": 0,
+    "material": "plastic",
+    "impact": "plastic",
+    "bevel": 0.0012,
+    "roughness": 0.36,
+    "metalness": 0.05,
+    "opacity": 1
+  },
+  "budget": null,
+  "simulation": {
+    "gravity": 9.81,
+    "hz": 120,
+    "solverIterations": 6,
+    "ccd": false,
+    "trigger": "all",
+    "delay": 0.5,
+    "strength": 0.8
+  },
+  "camera": {
+    "mode": "top",
+    "position": [
+      1,
+      1.25,
+      1.6
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "autoFrame": true,
+    "fov": 37,
+    "speed": 0.24
+  },
+  "look": {
+    "environment": "dark",
+    "quality": "high",
+    "exposure": 1.15
+  },
+  "audio": {
+    "muted": false,
+    "master": 0.72,
+    "collision": 0.75,
+    "stereo": true,
+    "threshold": 0.00008,
+    "voices": 16
+  },
+  "export": {
+    "aspect": "9:16",
+    "resolution": 1080,
+    "fps": 30,
+    "mode": "auto",
+    "duration": 12,
+    "trimStart": 0,
+    "trimEnd": null,
+    "hold": 0.65,
+    "crf": 19,
+    "preset": "fast",
+    "encoder": "cpu"
+  }
+}
